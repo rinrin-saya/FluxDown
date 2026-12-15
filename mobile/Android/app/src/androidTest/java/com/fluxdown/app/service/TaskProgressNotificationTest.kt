@@ -30,6 +30,12 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         )))
         assertNotNull(notification.contentIntent)
         assertNotNull(notification.deleteIntent)
+        assertEquals(2, notification.actions.size)
+        assertEquals(context.str(R.string.mobileNotifActionOpen), notification.actions[0].title.toString())
+        assertEquals(context.str(R.string.mobileNotifActionShare), notification.actions[1].title.toString())
+        assertNotNull(notification.actions[0].actionIntent)
+        assertNotNull(notification.actions[1].actionIntent)
+        assertFalse(notification.actions[0].actionIntent == notification.actions[1].actionIntent)
         assertEquals(rankAtMs, notification.`when`)
         assertEquals(rankAtMs, build(transfer.copy(downloadedBytes = 75)).`when`)
         assertFalse(NotificationCompat.getShowWhen(notification))
@@ -79,7 +85,13 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertTrue(NotificationCompat.getContentTitle(notification).toString().isNotEmpty())
     }
 
-    private fun build(transfer: Transfer): Notification {
+    fun testActionsCanBeDisabledWithoutLosingProgress() {
+        val notification = build(transfer(), withActions = false)
+        assertEquals(0, NotificationCompat.getActionCount(notification))
+        assertEquals("25%", notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
+    }
+
+    private fun build(transfer: Transfer, withActions: Boolean = true): Notification {
         val open = PendingIntent.getActivity(
             context, 9042, Intent(context, HomeActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
@@ -87,7 +99,15 @@ class TaskProgressNotificationTest : AndroidTestCase() {
             context, 9042, Intent("com.fluxdown.app.test.DISMISS").setPackage(context.packageName),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        return buildTaskProgressNotification(context, transfer, rankAtMs, open, dismiss)
+        val openFile = PendingIntent.getActivity(
+            context, 9042, Intent(context, HomeActivity::class.java).setAction(NotificationIntents.ACTION_OPEN_FILE),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val share = PendingIntent.getActivity(
+            context, 9042, Intent(context, HomeActivity::class.java).setAction(NotificationIntents.ACTION_SHARE),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        return buildTaskProgressNotification(context, transfer, rankAtMs, open, dismiss, openFile, share, withActions)
     }
 
     private fun transfer() = Transfer("test-live-update", "archive.zip", 25, 100, 5, TaskStatus.Downloading)

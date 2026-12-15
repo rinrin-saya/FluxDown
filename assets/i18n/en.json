@@ -4166,6 +4166,7 @@
   "mobileNotifTestFailed": "Couldn't send the test notification",
   "mobileNotifActions": "Open and Share buttons",
   "mobileNotifActionsDesc": "Add Open and Share buttons to completion notifications. Share is offered for files stored on this phone.",
+  "mobileNotifActionsDescAndroid": "Add Open and Share buttons to download and completion notifications. While downloading, Open shows task details and Share sends the source link; completed files stored on this phone can be opened and shared.",
   "mobileNotifOnFailure": "Failure notifications",
   "mobileNotifOnFailureDesc": "Tell me when a download fails.",
   "mobileNotifSelection": "Selection requests",

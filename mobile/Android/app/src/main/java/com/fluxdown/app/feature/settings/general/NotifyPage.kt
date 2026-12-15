@@ -85,7 +85,6 @@ internal fun NotifyPage() {
     val gate = rememberFlowInGate()
     val device = DeviceSettings.of(context)
     val authorization = DownloadNotifier.authorization
-    val completeOn = ctx.form.bool(COMPLETE_KEY)
     val noApp = str(R.string.mobileNoSettingsApp)
 
     val requestPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -152,8 +151,8 @@ internal fun NotifyPage() {
                     },
                 )
                 deviceSwitch(
-                    ctx, NotifyIds.ACTIONS, R.string.mobileNotifActions, R.string.mobileNotifActionsDesc,
-                    checked = device.notifyActions, enabled = completeOn,
+                    ctx, NotifyIds.ACTIONS, R.string.mobileNotifActions, R.string.mobileNotifActionsDescAndroid,
+                    checked = device.notifyActions, enabled = true,
                 ) { device.updateNotifyActions(it) }
                 deviceSwitch(
                     ctx, NotifyIds.FAILURE, R.string.mobileNotifOnFailure, R.string.mobileNotifOnFailureDesc,
@@ -261,7 +260,7 @@ internal fun notifySearchEntries(ctx: SettingsSearchContext): List<SettingsEntry
     return buildList {
         add(ctx.entry(NotifyIds.PERMISSION, page, NotifyIds.ITEM_PERMISSION, R.string.mobileNotifPermTitle, R.string.mobileNotifPermAskDetail, name, icon))
         add(ctx.entry(NotifyIds.COMPLETE, page, NotifyIds.ITEM_SYSTEM, R.string.notifyOnComplete, R.string.notifyOnCompleteDesc, system, icon))
-        add(ctx.entry(NotifyIds.ACTIONS, page, NotifyIds.ITEM_SYSTEM, R.string.mobileNotifActions, R.string.mobileNotifActionsDesc, system, icon))
+        add(ctx.entry(NotifyIds.ACTIONS, page, NotifyIds.ITEM_SYSTEM, R.string.mobileNotifActions, R.string.mobileNotifActionsDescAndroid, system, icon))
         add(ctx.entry(NotifyIds.FAILURE, page, NotifyIds.ITEM_SYSTEM, R.string.mobileNotifOnFailure, R.string.mobileNotifOnFailureDesc, system, icon))
         add(ctx.entry(NotifyIds.SELECTION, page, NotifyIds.ITEM_SYSTEM, R.string.mobileNotifSelection, R.string.mobileNotifSelectionDescAndroid, system, icon))
         if (ctx.form.has(SILENT_KEY)) {

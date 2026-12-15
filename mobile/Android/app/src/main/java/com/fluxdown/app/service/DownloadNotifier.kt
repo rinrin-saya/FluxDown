@@ -5,6 +5,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,12 +14,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.FileProvider
 import com.fluxdown.app.AppContainer
 import com.fluxdown.app.HomeActivity
 import com.fluxdown.app.R
-import com.fluxdown.app.actions.fileViewIntent
-import com.fluxdown.app.actions.mimeForFile
 import com.fluxdown.app.data.DeviceSettings
 import com.fluxdown.app.i18n.localizedTaskError
 import com.fluxdown.app.i18n.str
@@ -49,8 +48,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.File
 
 /** 系统通知授权状态（Android 无「临时授权」）。 */
 enum class NotifyAuthorization { Authorized, NotDetermined, Denied }
@@ -63,13 +62,17 @@ internal val NotificationTint: Int = FluxColors.Brand.flux.toArgb()
  */
 object NotificationIntents {
     const val ACTION_OPEN = "com.fluxdown.app.action.OPEN_FROM_NOTIFICATION"
+    internal const val ACTION_OPEN_FILE = "com.fluxdown.app.action.OPEN_NOTIFICATION_FILE"
+    internal const val ACTION_SHARE = "com.fluxdown.app.action.SHARE_NOTIFICATION_TASK"
     const val EXTRA_TASK = "fluxdown.task"
     const val EXTRA_HOST = "fluxdown.host"
 
     /** 打开 [hostId] 的下载页；[taskId] 非空时再推入该任务详情。[identity] 区分共用 [code] 的通知。 */
-    fun pending(context: Context, hostId: String, taskId: String, code: Int, identity: Uri? = null): PendingIntent {
+    fun pending(
+        context: Context, hostId: String, taskId: String, code: Int, identity: Uri? = null, action: String = ACTION_OPEN,
+    ): PendingIntent {
         val intent = Intent(context, HomeActivity::class.java)
-            .setAction(ACTION_OPEN)
+            .setAction(action)
             .setData(identity)
             .putExtra(EXTRA_HOST, hostId)
             .putExtra(EXTRA_TASK, taskId)
@@ -78,15 +81,27 @@ object NotificationIntents {
     }
 
     /** @return true = 这是通知意图（已处理）。 */
-    fun handle(container: AppContainer, nav: AppNavigator, intent: Intent?): Boolean {
-        if (intent?.action != ACTION_OPEN) return false
-        val hostId = intent.getStringExtra(EXTRA_HOST).orEmpty()
+    fun handle(container: AppContainer, nav: AppNavigator, intent: Intent?, activity: ComponentActivity): Boolean {
+        val action = intent?.action
+        if (action != ACTION_OPEN && action != ACTION_OPEN_FILE && action != ACTION_SHARE) return false
+        val hostId = intent?.getStringExtra(EXTRA_HOST).orEmpty()
         container.hostSelection.prioritizeNotification(hostId)
-        val taskId = intent.getStringExtra(EXTRA_TASK).orEmpty()
-        container.appScope.launch {
+        val taskId = intent?.getStringExtra(EXTRA_TASK).orEmpty()
+        activity.lifecycleScope.launch {
             if (!ensureHost(container, hostId)) return@launch
             nav.selectTab(AppTab.Downloads)
-            if (taskId.isNotEmpty()) nav.push(Route.TaskDetail(taskId))
+            if (taskId.isEmpty()) return@launch
+            if (hostId == HostRef.Local.ID && action != ACTION_OPEN) {
+                val state = withTimeoutOrNull(LIVE_WAIT_MS) {
+                    container.localState.first { it.connection == Connection.Live && !it.tasksLoading }
+                }
+                val target = withContext(Dispatchers.IO) {
+                    downloadNotificationTargetIntent(activity, hostId, state?.task(taskId), action == ACTION_SHARE)
+                }
+                if (activity.isFinishing || activity.isDestroyed) return@launch
+                if (target != null && startDownloadNotificationTarget(activity, target)) return@launch
+            }
+            nav.push(Route.TaskDetail(taskId))
         }
         return true
     }
@@ -371,24 +386,11 @@ object DownloadNotifier {
      * 文件不在 FileProvider 声明的根目录内时同样不提供。
      */
     private fun addFileActions(builder: NotificationCompat.Builder, context: Context, hostId: String, state: HostState, taskId: String, code: Int) {
-        if (hostId != HostRef.Local.ID) return
         val task = state.task(taskId) ?: return
-        if (task.status != TaskStatus.Completed || task.fileName.isEmpty()) return
-        val file = File(task.saveDir, task.fileName)
-        if (!file.isFile) return
-        val uri: Uri = try {
-            FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-        } catch (e: IllegalArgumentException) {
-            return
-        }
-        val mime = mimeForFile(file.name)
-        val view = fileViewIntent(uri, mime) { it.resolveActivity(context.packageManager) != null }
-        val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        val chooser = Intent.createChooser(send, task.fileName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intents = completedDownloadFileIntents(context, hostId, task) ?: return
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        builder.addAction(0, context.str(R.string.mobileNotifActionOpen), PendingIntent.getActivity(context, code + 1, view, flags))
-        builder.addAction(0, context.str(R.string.mobileNotifActionShare), PendingIntent.getActivity(context, code + 2, chooser, flags))
+        builder.addAction(0, context.str(R.string.mobileNotifActionOpen), PendingIntent.getActivity(context, code + 1, intents.open, flags))
+        builder.addAction(0, context.str(R.string.mobileNotifActionShare), PendingIntent.getActivity(context, code + 2, intents.share, flags))
     }
 
     // ── 底层 ────────────────────────────────────────────────────────────────

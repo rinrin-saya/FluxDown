@@ -100,7 +100,7 @@ class HomeActivity : ComponentActivity() {
     /** 点按系统通知 → 切到通知所属主机并打开任务详情；其余（桌面图标启动）无需处理。 */
     private fun handleIntent(intent: Intent?) {
         if (UpdateNotifier.handle(navigator, intent)) return
-        NotificationIntents.handle((application as FluxApplication).container, navigator, intent)
+        NotificationIntents.handle((application as FluxApplication).container, navigator, intent, this)
     }
 }
 

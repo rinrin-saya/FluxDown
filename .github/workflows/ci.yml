@@ -464,7 +464,8 @@ jobs:
   # runner 须 ≥ ubuntu-24.04：install-action 下发的 cargo-ndk 预编译包要求 GLIBC 2.39（22.04 只有 2.35）；
   # Android 产物不依赖宿主 glibc，无需像桌面 Linux 发行物那样锁 22.04 基线。
   android:
-    name: Native Android (test + assemble + lint)
+    name: Native Android (test + debug + release + lint)
+    timeout-minutes: 120
     needs: changes
     if: needs.changes.outputs.android == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
@@ -503,6 +504,40 @@ jobs:
           path: |
             mobile/Android/app/build/outputs/apk/debug/*.apk
             mobile/Android/app/build/outputs/apk/androidTest/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build Android Release and run release lint
+        run: >-
+          ./gradlew --no-daemon -Pfluxdown.abis=arm64-v8a -Pfluxdown.ciMavenCentralMirror=true
+          :app:assembleRelease :app:lintRelease
+
+      - name: Prepare unsigned and CI-test-signed Release APKs
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          out=app/build/outputs/ci-release
+          test -f "$apk"
+          test -f "$HOME/.android/debug.keystore"
+          mkdir -p "$out"
+          cp "$apk" "$out/FluxDown-android-arm64-release-unsigned.apk"
+          build_tools="$(printf '%s\n' "${ANDROID_HOME:?}"/build-tools/* | sort -V | tail -n 1)"
+          "$build_tools/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-key-alias androiddebugkey \
+            --ks-pass pass:android --key-pass pass:android \
+            --out "$out/FluxDown-android-arm64-release-ci-signed.apk" "$apk"
+          "$build_tools/apksigner" verify --verbose --min-sdk-version 26 "$out/FluxDown-android-arm64-release-ci-signed.apk"
+          (cd "$out" && sha256sum ./*.apk > SHA256SUMS.txt)
+          printf '%s\n' \
+            'Release build with the project Rust optimizations and R8 enabled.' \
+            '*-unsigned.apk requires your own signing key before installation.' \
+            '*-ci-signed.apk is installable and uses this CI run debug certificate, not an official release key.' \
+            'CI certificates can change across runs and cannot update official installations.' > "$out/README.txt"
+
+      - name: Upload Android Release APKs
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-release-${{ github.sha }}
+          path: mobile/Android/app/build/outputs/ci-release/
           if-no-files-found: error
           retention-days: 14
 
