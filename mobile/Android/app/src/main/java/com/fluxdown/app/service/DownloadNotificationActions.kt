@@ -31,8 +31,8 @@ internal fun completedDownloadFileIntents(context: Context, hostId: String, task
     val mime = mimeForFile(file.name)
     val view = fileViewIntent(uri, mime) { it.resolveActivity(context.packageManager) != null }
     val send = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
-        .setClipData(ClipData.newRawUri(task.fileName, uri))
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        .apply { clipData = ClipData.newRawUri(task.fileName, uri) }
     val chooser = Intent.createChooser(send, task.fileName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     return DownloadFileIntents(view, chooser)
 }
