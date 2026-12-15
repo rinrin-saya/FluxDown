@@ -15,15 +15,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import com.fluxdown.app.data.ThemeMode
 import com.fluxdown.app.nav.AppNavigator
 import com.fluxdown.app.service.NotificationIntents
+import com.fluxdown.app.service.PendingNotificationAction
 import com.fluxdown.app.update.UpdateNotifier
 import com.fluxdown.app.shell.AppShell
 import com.fluxdown.app.shell.FluxAppRoot
 import com.fluxdown.fluxui.material.FluxLaunchReveal
 import com.fluxdown.fluxui.material.LaunchRevealState
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -35,6 +38,10 @@ import kotlin.math.min
  */
 class HomeActivity : ComponentActivity() {
     private val navigator = AppNavigator()
+    private val notificationRequest by lazy {
+        ViewModelProvider(this)[PendingNotificationAction::class.java]
+    }
+    private var notificationJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -46,7 +53,7 @@ class HomeActivity : ComponentActivity() {
         if (reveal != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             splashScreen.setOnExitAnimationListener { splash -> handOff(splash, reveal) }
         }
-        if (savedInstanceState == null) handleIntent(intent)
+        if (savedInstanceState == null) handleIntent(intent) else dispatchPendingNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) followThemeModeInSplash(container)
         setContent {
             FluxAppRoot(container, navigator) {
@@ -94,13 +101,31 @@ class HomeActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleIntent(intent)
     }
 
     /** 点按系统通知 → 切到通知所属主机并打开任务详情；其余（桌面图标启动）无需处理。 */
     private fun handleIntent(intent: Intent?) {
-        if (UpdateNotifier.handle(navigator, intent)) return
-        NotificationIntents.handle((application as FluxApplication).container, navigator, intent, this)
+        if (UpdateNotifier.handle(navigator, intent)) {
+            notificationJob?.cancel()
+            notificationRequest.clear()
+            return
+        }
+        if (!NotificationIntents.accepts(intent)) return
+        notificationRequest.accept(checkNotNull(intent))
+        dispatchPendingNotification()
+    }
+
+    private fun dispatchPendingNotification() {
+        notificationJob?.cancel()
+        val request = notificationRequest.pending ?: return
+        val revision = notificationRequest.revision
+        notificationJob = lifecycleScope.launch {
+            NotificationIntents.handle((application as FluxApplication).container, navigator, request, this@HomeActivity)
+            // Cancellation while waiting keeps the request for the replacement Activity.
+            notificationRequest.consume(revision)
+        }
     }
 }
 

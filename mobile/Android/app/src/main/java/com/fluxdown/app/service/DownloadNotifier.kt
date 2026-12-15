@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
-import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -80,30 +79,32 @@ object NotificationIntents {
         return PendingIntent.getActivity(context, code, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    /** @return true = 这是通知意图（已处理）。 */
-    fun handle(container: AppContainer, nav: AppNavigator, intent: Intent?, activity: ComponentActivity): Boolean {
-        val action = intent?.action
-        if (action != ACTION_OPEN && action != ACTION_OPEN_FILE && action != ACTION_SHARE) return false
-        val hostId = intent?.getStringExtra(EXTRA_HOST).orEmpty()
+    internal fun accepts(intent: Intent?): Boolean = when (intent?.action) {
+        ACTION_OPEN, ACTION_OPEN_FILE, ACTION_SHARE -> true
+        else -> false
+    }
+
+    /** Resolves one notification tap; cancellation leaves the Activity's pending request unconsumed. */
+    suspend fun handle(container: AppContainer, nav: AppNavigator, intent: Intent, activity: ComponentActivity) {
+        if (!accepts(intent)) return
+        val action = intent.action
+        val hostId = intent.getStringExtra(EXTRA_HOST).orEmpty()
         container.hostSelection.prioritizeNotification(hostId)
-        val taskId = intent?.getStringExtra(EXTRA_TASK).orEmpty()
-        activity.lifecycleScope.launch {
-            if (!ensureHost(container, hostId)) return@launch
-            nav.selectTab(AppTab.Downloads)
-            if (taskId.isEmpty()) return@launch
-            if (hostId == HostRef.Local.ID && action != ACTION_OPEN) {
-                val state = withTimeoutOrNull(LIVE_WAIT_MS) {
-                    container.localState.first { it.connection == Connection.Live && !it.tasksLoading }
-                }
-                val target = withContext(Dispatchers.IO) {
-                    downloadNotificationTargetIntent(activity, hostId, state?.task(taskId), action == ACTION_SHARE)
-                }
-                if (activity.isFinishing || activity.isDestroyed) return@launch
-                if (target != null && startDownloadNotificationTarget(activity, target)) return@launch
+        val taskId = intent.getStringExtra(EXTRA_TASK).orEmpty()
+        if (!ensureHost(container, hostId)) return
+        nav.selectTab(AppTab.Downloads)
+        if (taskId.isEmpty()) return
+        if (hostId == HostRef.Local.ID && action != ACTION_OPEN) {
+            val state = withTimeoutOrNull(LIVE_WAIT_MS) {
+                container.localState.first { it.connection == Connection.Live && !it.tasksLoading }
             }
-            nav.push(Route.TaskDetail(taskId))
+            val target = withContext(Dispatchers.IO) {
+                downloadNotificationTargetIntent(activity, hostId, state?.task(taskId), action == ACTION_SHARE)
+            }
+            if (activity.isFinishing || activity.isDestroyed) return
+            if (target != null && startDownloadNotificationTarget(activity, target)) return
         }
-        return true
+        nav.push(Route.TaskDetail(taskId))
     }
 
     /**
