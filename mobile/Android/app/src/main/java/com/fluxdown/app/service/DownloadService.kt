@@ -326,11 +326,10 @@ class DownloadService : Service() {
                 currentTaskTransfer(container, activity, selected) ?: continue
             } else candidate
             val taskNotice = notice ?: newTaskProgressNotice(taskId).also { shownTasks[taskId] = it }
-            val builder = progressBuilder(this, TASK_PROGRESS_CHANNEL, taskNotice.rankAtMs)
-                .setContentIntent(taskNotice.open)
-                .setDeleteIntent(taskNotice.dismiss)
-            showTransfer(this, builder, transfer)
-            notificationManager.notify(taskId, TASK_PROGRESS_ID, builder.build())
+            val notification = buildTaskProgressNotification(
+                this, transfer, taskNotice.rankAtMs, taskNotice.open, taskNotice.dismiss,
+            )
+            notificationManager.notify(taskId, TASK_PROGRESS_ID, notification)
             lastProgressPostAtMs = SystemClock.elapsedRealtime()
             taskNotice.transfer = transfer
             taskNotice.missingAtLastCheck = false
@@ -386,6 +385,38 @@ class DownloadService : Service() {
         wakeLock?.takeIf { it.isHeld }?.release()
         wakeLock = null
     }
+}
+
+/**
+ * Android 16+ task cards use Live Updates. Keep promotion on the dismissible task card so a dismissed
+ * task cannot reappear as a promoted foreground summary. The system controls promotion and demotion.
+ */
+internal fun buildTaskProgressNotification(
+    context: Context,
+    transfer: Transfer,
+    rankAtMs: Long,
+    open: PendingIntent,
+    dismiss: PendingIntent,
+): android.app.Notification {
+    val builder = progressBuilder(context, TASK_PROGRESS_CHANNEL, rankAtMs)
+        .setContentIntent(open)
+        .setDeleteIntent(dismiss)
+    showTransfer(context, builder, transfer)
+    if (Build.VERSION.SDK_INT >= 36 && transfer.status == TaskStatus.Downloading) {
+        val fraction = transfer.fraction
+        val style = NotificationCompat.ProgressStyle()
+        if (fraction == null) {
+            style.setProgressIndeterminate(true)
+        } else {
+            style.addProgressSegment(NotificationCompat.ProgressStyle.Segment(PROGRESS_MAX).setColor(NotificationTint))
+                .setProgress((fraction * PROGRESS_MAX).toInt())
+            builder.setShortCriticalText(percentLabel(fraction))
+        }
+        builder.setOngoing(true)
+            .setRequestPromotedOngoing(true)
+            .setStyle(style)
+    }
+    return builder.build()
 }
 
 /**
