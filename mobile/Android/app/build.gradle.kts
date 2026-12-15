@@ -155,6 +155,8 @@ android {
     compileSdk {
         version = release(37)
     }
+    // AndroidTestCase is provided by this optional SDK library on API 28+; it is not required to install the app.
+    useLibrary("android.test.base", false)
 
     defaultConfig {
         applicationId = "com.fluxdown.app"
