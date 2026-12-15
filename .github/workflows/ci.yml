@@ -5,6 +5,8 @@ name: CI
 # 发布对齐：按发布流水线原样的 cargo 命令 / Docker 构建上下文 / librqbit 来源做快速检查（check 级，
 # 不做 release 编译），把 v0.5.4–v0.5.8 那类「只有发布才会跑的路径」坏掉提前到合入时发现。
 # workflow_dispatch = 全量运行（忽略路径过滤）：发版前在发布分支上跑一遍，release.yml 的 CI 门禁认它。
+# Set the repository variable FLUXDOWN_ANDROID_ONLY=true to pause all non-Android build/test jobs.
+# Leave it unset or set it to false to retain the full upstream CI.
 on:
   push:
     branches: [main]
@@ -40,7 +42,7 @@ jobs:
       sdk: ${{ steps.f.outputs.sdk }}
       docker: ${{ steps.f.outputs.docker }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dorny/paths-filter@v3
         id: f
         with:
@@ -140,7 +142,7 @@ jobs:
     name: CI paths filter coverage
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
       - uses: go-task/setup-task@v1
       - run: task check:ci-paths
@@ -148,6 +150,7 @@ jobs:
   # 每次从当前提交重新提取。只缓存工具与第三方依赖，不复用项目证明结果。
   formal:
     name: Lean memory and hax proofs
+    if: vars.FLUXDOWN_ANDROID_ONLY != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -183,7 +186,7 @@ jobs:
   rust-lint:
     name: Rust fmt + clippy
     needs: changes
-    if: needs.changes.outputs.rust == 'true' || github.event_name == 'workflow_dispatch'
+    if: vars.FLUXDOWN_ANDROID_ONLY != 'true' && (needs.changes.outputs.rust == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -239,7 +242,7 @@ jobs:
   macos-compat:
     name: macOS deployment targets and imports
     needs: changes
-    if: needs.changes.outputs.rust == 'true' || github.event_name == 'workflow_dispatch'
+    if: vars.FLUXDOWN_ANDROID_ONLY != 'true' && (needs.changes.outputs.rust == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -265,7 +268,7 @@ jobs:
   linux-arm64:
     name: UOS desktop (ARM64)
     needs: changes
-    if: needs.changes.outputs.rust == 'true' || github.event_name == 'workflow_dispatch'
+    if: vars.FLUXDOWN_ANDROID_ONLY != 'true' && (needs.changes.outputs.rust == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-22.04-arm
     steps:
       - uses: actions/checkout@v4
@@ -279,7 +282,7 @@ jobs:
   windows-tls:
     name: Windows download TLS (${{ matrix.runner }})
     needs: changes
-    if: needs.changes.outputs.rust == 'true' || github.event_name == 'workflow_dispatch'
+    if: vars.FLUXDOWN_ANDROID_ONLY != 'true' && (needs.changes.outputs.rust == 'true' || github.event_name == 'workflow_dispatch')
     strategy:
       fail-fast: false
       matrix:
@@ -300,7 +303,7 @@ jobs:
   windows-rust:
     name: Windows Rust (clippy + test)
     needs: changes
-    if: needs.changes.outputs.rust == 'true' || github.event_name == 'workflow_dispatch'
+    if: vars.FLUXDOWN_ANDROID_ONLY != 'true' && (needs.changes.outputs.rust == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -327,7 +330,7 @@ jobs:
   rust-test:
     name: Test (${{ matrix.name }})
     needs: changes
-    if: needs.changes.outputs.rust == 'true' || github.event_name == 'workflow_dispatch'
+    if: vars.FLUXDOWN_ANDROID_ONLY != 'true' && (needs.changes.outputs.rust == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
@@ -384,7 +387,7 @@ jobs:
   web:
     name: Web SPA (lint + test + build)
     needs: changes
-    if: needs.changes.outputs.web == 'true' || github.event_name == 'workflow_dispatch'
+    if: vars.FLUXDOWN_ANDROID_ONLY != 'true' && (needs.changes.outputs.web == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -400,7 +403,7 @@ jobs:
   website-v2:
     name: Website v2 tests
     needs: changes
-    if: needs.changes.outputs.website == 'true' || github.event_name == 'workflow_dispatch'
+    if: vars.FLUXDOWN_ANDROID_ONLY != 'true' && (needs.changes.outputs.website == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -414,7 +417,7 @@ jobs:
   plugin-sdk:
     name: Plugin SDK (gen + typecheck + test + build)
     needs: changes
-    if: needs.changes.outputs.sdk == 'true' || github.event_name == 'workflow_dispatch'
+    if: vars.FLUXDOWN_ANDROID_ONLY != 'true' && (needs.changes.outputs.sdk == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -432,7 +435,7 @@ jobs:
   extension:
     name: Browser extension build
     needs: changes
-    if: needs.changes.outputs.extension == 'true' || github.event_name == 'workflow_dispatch'
+    if: vars.FLUXDOWN_ANDROID_ONLY != 'true' && (needs.changes.outputs.extension == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -469,8 +472,8 @@ jobs:
       run:
         working-directory: mobile/Android
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
@@ -493,13 +496,23 @@ jobs:
           :core:testDebugUnitTest :fluxui:testDebugUnitTest :bridge:testDebugUnitTest
           :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
 
+      - name: Upload Android debug APKs
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-debug-${{ github.sha }}
+          path: |
+            mobile/Android/app/build/outputs/apk/debug/*.apk
+            mobile/Android/app/build/outputs/apk/androidTest/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
   # 发布对齐：iOS 核心（fluxdown_mobile）只在 ios-sideload / ios-testflight 打包时交叉编译，
   # Linux 门禁覆盖不到 Apple 移动目标的 cfg（librqbit 等依赖在 iOS 上的条件编译）。两种 flavor 与 build-core.sh 同参数，
   # check 级（不链接、不生成 xcframework），几分钟内完成。
   ios-core:
     name: iOS core cross-check (full + store)
     needs: changes
-    if: needs.changes.outputs.ios == 'true' || github.event_name == 'workflow_dispatch'
+    if: vars.FLUXDOWN_ANDROID_ONLY != 'true' && (needs.changes.outputs.ios == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: macos-latest
     env:
       # 与 build-core.sh / Xcode 工程的最低部署版本一致（cc 构建的 C 依赖按它编译）。
@@ -525,7 +538,7 @@ jobs:
   docker-context:
     name: Docker build context (server-check)
     needs: changes
-    if: needs.changes.outputs.docker == 'true' || github.event_name == 'workflow_dispatch'
+    if: vars.FLUXDOWN_ANDROID_ONLY != 'true' && (needs.changes.outputs.docker == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
