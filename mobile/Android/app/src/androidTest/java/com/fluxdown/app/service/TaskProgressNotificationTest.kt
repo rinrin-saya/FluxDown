@@ -9,6 +9,7 @@ import androidx.core.app.NotificationCompat
 import com.fluxdown.app.HomeActivity
 import com.fluxdown.app.R
 import com.fluxdown.app.i18n.str
+import com.fluxdown.core.format.Format
 import com.fluxdown.core.model.HlsFragmentProgress
 import com.fluxdown.core.model.TaskStatus
 import com.fluxdown.core.store.Transfer
@@ -22,7 +23,11 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         val notification = build(transfer)
         assertEquals(transfer.fileName, NotificationCompat.getContentTitle(notification).toString())
         assertEquals("25%", notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
-        assertTrue(NotificationCompat.getContentText(notification).toString().contains(" · "))
+        val body = NotificationCompat.getContentText(notification).toString()
+        assertTrue(body.contains(context.str(R.string.mobileDlNotifSpeed, "speed" to Format.speedOrZero(5).toString())))
+        assertTrue(body.contains(context.str(
+            R.string.mobileDlNotifRemaining, "time" to context.str(R.string.etaSeconds, "n" to 15),
+        )))
         assertNotNull(notification.contentIntent)
         assertNotNull(notification.deleteIntent)
         assertEquals(rankAtMs, notification.`when`)
@@ -49,6 +54,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertNull(NotificationCompat.getShortCriticalText(notification))
         assertNull(notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
         assertTrue(notification.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
+        assertEquals(2, NotificationCompat.getContentText(notification).toString().split(" · ").size)
         if (Build.VERSION.SDK_INT >= 36) {
             assertTrue(NotificationCompat.hasPromotableCharacteristics(notification))
         }
@@ -60,6 +66,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertTrue(NotificationCompat.getContentText(notification).toString().contains(
             context.str(R.string.hlsFragmentProgress, "done" to 50, "total" to 100),
         ))
+        assertEquals(2, NotificationCompat.getContentText(notification).toString().split(" · ").size)
         if (Build.VERSION.SDK_INT >= 36) {
             assertEquals("50%", NotificationCompat.getShortCriticalText(notification))
         }
