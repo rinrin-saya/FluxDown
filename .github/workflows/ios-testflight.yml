@@ -87,7 +87,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ inputs.ref }}
 
@@ -213,7 +213,7 @@ jobs:
 
       - name: Upload IPA and dSYMs
         if: steps.meta.outputs.upload == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ios-testflight-${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.build }}
           path: |

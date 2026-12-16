@@ -91,7 +91,7 @@ jobs:
       CARGO_NET_RETRY: "10"
     steps:
       - name: Checkout selected ref
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ inputs.ref }}
 
@@ -210,7 +210,7 @@ jobs:
         run: tar -C dist -czf "dist/${{ steps.stage.outputs.name }}.tar.gz" "${{ steps.stage.outputs.name }}"
 
       - name: Upload package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: ${{ steps.stage.outputs.name }}
           path: |

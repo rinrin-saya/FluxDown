@@ -45,7 +45,7 @@ jobs:
       docker: ${{ steps.f.outputs.docker }}
     steps:
       - uses: actions/checkout@v5
-      - uses: dorny/paths-filter@v3
+      - uses: dorny/paths-filter@v4
         id: f
         with:
           filters: |
@@ -146,7 +146,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
-      - uses: go-task/setup-task@v1
+      - uses: go-task/setup-task@v2
       - run: task check:ci-paths
 
   # 每次从当前提交重新提取。只缓存工具与第三方依赖，不复用项目证明结果。
@@ -158,18 +158,18 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
-      - uses: go-task/setup-task@v1
+      - uses: go-task/setup-task@v2
       - uses: dtolnay/rust-toolchain@stable
       - name: Install Lean toolchain manager
         run: |
           sudo apt-get update -y
           sudo apt-get install -y elan
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: |
             ~/.elan/toolchains
@@ -191,7 +191,7 @@ jobs:
     if: vars.FLUXDOWN_ANDROID_ONLY != 'true' && (needs.changes.outputs.rust == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - &linux-desktop-deps
         name: Install system dependencies
@@ -247,7 +247,7 @@ jobs:
     if: vars.FLUXDOWN_ANDROID_ONLY != 'true' && (needs.changes.outputs.rust == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -273,7 +273,7 @@ jobs:
     if: vars.FLUXDOWN_ANDROID_ONLY != 'true' && (needs.changes.outputs.rust == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-22.04-arm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - *linux-desktop-deps
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -291,7 +291,7 @@ jobs:
         runner: [windows-latest, windows-11-arm]
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -308,7 +308,7 @@ jobs:
     if: vars.FLUXDOWN_ANDROID_ONLY != 'true' && (needs.changes.outputs.rust == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -353,7 +353,7 @@ jobs:
           - name: gpui
             packages: "-p fluxdown_ui_account -p fluxdown_ui_app -p fluxdown_ui_command_palette -p fluxdown_ui_components -p fluxdown_ui_downloads -p fluxdown_ui_extensions -p fluxdown_ui_i18n -p fluxdown_ui_offline -p fluxdown_ui_plugin_ui -p fluxdown_ui_rss -p fluxdown_ui_settings -p fluxdown_ui_shell -p fluxdown_ui_theme"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install system dependencies
         run: |
@@ -395,7 +395,7 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run lint
@@ -411,7 +411,7 @@ jobs:
       run:
         working-directory: website-v2
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run test
@@ -425,7 +425,7 @@ jobs:
       run:
         working-directory: packages/plugin-sdk
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       # 重新生成 view / theme 类型与 youtube-down 示例的 resolve.js 打包物，并与入库文件逐字比较（脚本内比较，不依赖 git）。
@@ -443,10 +443,10 @@ jobs:
       run:
         working-directory: fluxDown
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: "22"
+          node-version: "24"
       - run: npm ci
       - uses: oven-sh/setup-bun@v2
       - run: bun test
@@ -650,7 +650,7 @@ jobs:
       # 与 build-core.sh / Xcode 工程的最低部署版本一致（cc 构建的 C 依赖按它编译）。
       IPHONEOS_DEPLOYMENT_TARGET: "26.1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios
@@ -673,9 +673,9 @@ jobs:
     if: vars.FLUXDOWN_ANDROID_ONLY != 'true' && (needs.changes.outputs.docker == 'true' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/build-push-action@v6
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/server.Dockerfile

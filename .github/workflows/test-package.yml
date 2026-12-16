@@ -80,7 +80,7 @@ jobs:
     steps:
 
       - name: Checkout selected ref
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ inputs.ref }}
 
@@ -139,7 +139,7 @@ jobs:
           Compress-Archive -Path "$portable\*" -DestinationPath "build\installer\FluxDown-${{ needs.version.outputs.version }}-windows-${{ matrix.arch }}-portable.zip"
 
       - name: Upload Windows test artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: manual-windows-${{ matrix.arch }}-${{ github.run_number }}
           path: |
@@ -157,7 +157,7 @@ jobs:
       CARGO_NET_RETRY: "10"
     steps:
       - name: Checkout selected ref
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ inputs.ref }}
       - name: Install system dependencies
@@ -191,7 +191,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/appimagetool"
           APPIMAGETOOL="$RUNNER_TEMP/appimagetool" scripts/package_gpui_linux.sh
       - name: Upload Linux test artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: manual-linux-${{ github.run_number }}
           path: build/installer/*
@@ -214,7 +214,7 @@ jobs:
             script_arch: arm64
     steps:
       - name: Checkout selected ref
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ inputs.ref }}
       - name: Setup Rust
@@ -235,7 +235,7 @@ jobs:
           OUT_DIR: ${{ github.workspace }}/build/installer
         run: scripts/package_gpui_macos.sh
       - name: Upload macOS test artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: manual-macos-${{ matrix.arch }}-${{ github.run_number }}
           path: |
@@ -250,13 +250,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout selected ref
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ inputs.ref }}
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Build extension packages
         working-directory: fluxDown
         shell: bash
@@ -277,7 +277,7 @@ jobs:
             --filename "FluxDown-${VERSION}-firefox.zip" \
             --overwrite-dest
       - name: Upload extension test artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: manual-browser-extensions-${{ github.run_number }}
           path: build/extension/*

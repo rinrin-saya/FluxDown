@@ -129,7 +129,7 @@ jobs:
       reuse: ${{ steps.reuse.outputs.reuse }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
           fetch-tags: true
@@ -409,7 +409,7 @@ jobs:
 
       - name: Checkout repository
         if: env.RUN_GATE == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ needs.changes.outputs.source }}
 
@@ -420,7 +420,7 @@ jobs:
       - name: Restore Rust cache
         id: engine-cache
         if: env.RUN_GATE == 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: |
             ~/.cargo/registry
@@ -445,7 +445,7 @@ jobs:
 
       - name: Save Rust cache
         if: env.RUN_GATE == 'true' && github.ref_type != 'tag' && steps.engine-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             ~/.cargo/registry
@@ -479,7 +479,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ needs.changes.outputs.source }}
 
@@ -602,7 +602,7 @@ jobs:
           Get-ChildItem build\installer
 
       - name: Upload installer artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -611,7 +611,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload portable artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -632,14 +632,14 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ needs.changes.outputs.source }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: "22"
+          node-version: "24"
 
       - name: Get version from tag
         id: version
@@ -774,7 +774,7 @@ jobs:
 
       # ── Upload artifacts（供 release job 使用）──
       - name: Upload Chrome extension artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -909,7 +909,7 @@ jobs:
           echo "::notice::Edge extension v${VERSION} submitted to Edge Add-ons review"
 
       - name: Upload Firefox extension artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -1006,7 +1006,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ needs.changes.outputs.source }}
 
@@ -1105,7 +1105,7 @@ jobs:
 
       - name: Upload Linux AppImage artifact
         if: matrix.arch == 'x64'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -1115,7 +1115,7 @@ jobs:
 
       - name: Upload Linux deb artifact
         if: matrix.arch == 'x64'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -1125,7 +1125,7 @@ jobs:
 
       - name: Upload Linux Arch package artifact
         if: matrix.arch == 'x64'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -1135,7 +1135,7 @@ jobs:
 
       - name: Upload Linux UOS deb artifact
         if: ${{ !contains(needs.changes.outputs.version, '-') }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -1145,7 +1145,7 @@ jobs:
 
       - name: Upload Linux portable artifact
         if: matrix.arch == 'x64'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -1180,7 +1180,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ needs.changes.outputs.source }}
 
@@ -1233,7 +1233,7 @@ jobs:
         run: rm -f "$RUNNER_TEMP/cert.p12" "$RUNNER_TEMP/AuthKey.p8"
 
       - name: Upload macOS DMG artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -1242,7 +1242,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload macOS portable artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -1266,12 +1266,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ needs.changes.outputs.source }}
 
       - name: Setup JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
@@ -1326,7 +1326,7 @@ jobs:
         run: rm -f "$RUNNER_TEMP/release.jks"
 
       - name: Upload Android APK artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -1357,7 +1357,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ needs.changes.outputs.source }}
 
@@ -1373,7 +1373,7 @@ jobs:
         run: bun run build
 
       - name: Upload webroot artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -1422,7 +1422,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ needs.changes.outputs.source }}
 
@@ -1445,7 +1445,7 @@ jobs:
 
       - name: Restore Rust cache
         id: rust-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: |
             ~/.cargo/registry
@@ -1458,7 +1458,7 @@ jobs:
       # 前端产物必须在 cargo build 之前就位：build.rs 按 FLUXDOWN_EMBED_WEBROOT
       # 把 web/dist 全量 include_bytes! 进二进制（单文件分发）。
       - name: Download webroot artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: server-webroot
           path: webroot
@@ -1485,7 +1485,7 @@ jobs:
 
       - name: Save Rust cache
         if: github.ref_type != 'tag' && steps.rust-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             ~/.cargo/registry
@@ -1517,7 +1517,7 @@ jobs:
           Get-ChildItem release-assets
 
       - name: Upload server binary artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -1540,7 +1540,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ needs.changes.outputs.source }}
 
@@ -1551,7 +1551,7 @@ jobs:
           echo "VERSION=${V#v}" >> "$GITHUB_OUTPUT"
 
       - name: Download linux server tarballs
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: server-bin-linux-*
           path: tarballs/
@@ -1644,7 +1644,7 @@ jobs:
             "release-assets/FluxDown-Server-${VERSION}-fnos-arm64.fpk"
 
       - name: Upload package artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -1688,7 +1688,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ needs.changes.outputs.source }}
 
@@ -1709,7 +1709,7 @@ jobs:
 
       - name: Restore Rust cache
         id: rust-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: |
             ~/.cargo/registry
@@ -1732,7 +1732,7 @@ jobs:
 
       - name: Save Rust cache
         if: github.ref_type != 'tag' && steps.rust-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: |
             ~/.cargo/registry
@@ -1763,7 +1763,7 @@ jobs:
           Get-ChildItem release-assets
 
       - name: Upload CLI binary artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -1786,7 +1786,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: ${{ needs.changes.outputs.source }}
 
@@ -1808,15 +1808,15 @@ jobs:
 
       - name: Set up QEMU (arm64 runtime layer)
         if: env.REUSE_DOCKER != 'true'
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@v4
         with:
           platforms: arm64
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -1825,7 +1825,7 @@ jobs:
       # 镜像名要求全小写，metadata-action 自动归一化
       - name: Docker image metadata
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository_owner }}/fluxdown-server
           tags: |
@@ -1834,7 +1834,7 @@ jobs:
 
       - name: Build and push Docker image
         if: env.REUSE_DOCKER != 'true' && needs.changes.outputs.rehearsal == 'false'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/server.Dockerfile
@@ -1853,7 +1853,7 @@ jobs:
       - name: Build rehearsal Docker image (push by digest)
         id: rehearsal_build
         if: needs.changes.outputs.rehearsal != 'false'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/server.Dockerfile
@@ -1876,7 +1876,7 @@ jobs:
 
       - name: Keep rehearsal image digest
         if: needs.changes.outputs.rehearsal != 'false'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -1887,7 +1887,7 @@ jobs:
       # 晋升：把演练 digest 打上版本（与 latest）tag，纯 registry 操作，不重新编译。
       - name: Download rehearsal image digest
         if: env.REUSE_DOCKER == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: docker-digest
           path: docker-digest
@@ -1925,7 +1925,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
           fetch-tags: true
@@ -2029,7 +2029,7 @@ jobs:
 
       - name: Upload rehearsal release notes
         if: needs.changes.outputs.rehearsal != 'false'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -2052,10 +2052,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Download Windows artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           github-token: ${{ contains(format(',{0},', needs.changes.outputs.reuse), ',app,') && secrets.GITHUB_TOKEN || '' }}
           run-id: ${{ contains(format(',{0},', needs.changes.outputs.reuse), ',app,') && needs.changes.outputs.reuse_run || github.run_id }}
@@ -2064,7 +2064,7 @@ jobs:
           merge-multiple: true
 
       - name: Download Linux artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           github-token: ${{ contains(format(',{0},', needs.changes.outputs.reuse), ',app,') && secrets.GITHUB_TOKEN || '' }}
           run-id: ${{ contains(format(',{0},', needs.changes.outputs.reuse), ',app,') && needs.changes.outputs.reuse_run || github.run_id }}
@@ -2080,7 +2080,7 @@ jobs:
           done
 
       - name: Download macOS artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           github-token: ${{ contains(format(',{0},', needs.changes.outputs.reuse), ',app,') && secrets.GITHUB_TOKEN || '' }}
           run-id: ${{ contains(format(',{0},', needs.changes.outputs.reuse), ',app,') && needs.changes.outputs.reuse_run || github.run_id }}
@@ -2098,7 +2098,7 @@ jobs:
 
       - name: Keep rehearsal checksum sentinel
         if: needs.changes.outputs.rehearsal != 'false'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -2122,10 +2122,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Download browser extensions
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: browser-extension-*
           path: release-assets/
@@ -2141,7 +2141,7 @@ jobs:
 
       - name: Keep rehearsal checksum sentinel
         if: needs.changes.outputs.rehearsal != 'false'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -2169,10 +2169,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Download server artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           github-token: ${{ contains(format(',{0},', needs.changes.outputs.reuse), ',server,') && secrets.GITHUB_TOKEN || '' }}
           run-id: ${{ contains(format(',{0},', needs.changes.outputs.reuse), ',server,') && needs.changes.outputs.reuse_run || github.run_id }}
@@ -2190,7 +2190,7 @@ jobs:
 
       - name: Keep rehearsal checksum sentinel
         if: needs.changes.outputs.rehearsal != 'false'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -2217,10 +2217,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Download CLI artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           github-token: ${{ contains(format(',{0},', needs.changes.outputs.reuse), ',cli,') && secrets.GITHUB_TOKEN || '' }}
           run-id: ${{ contains(format(',{0},', needs.changes.outputs.reuse), ',cli,') && needs.changes.outputs.reuse_run || github.run_id }}
@@ -2238,7 +2238,7 @@ jobs:
 
       - name: Keep rehearsal checksum sentinel
         if: needs.changes.outputs.rehearsal != 'false'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -2265,10 +2265,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Download Android APK artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           github-token: ${{ contains(format(',{0},', needs.changes.outputs.reuse), ',mobile,') && secrets.GITHUB_TOKEN || '' }}
           run-id: ${{ contains(format(',{0},', needs.changes.outputs.reuse), ',mobile,') && needs.changes.outputs.reuse_run || github.run_id }}
@@ -2286,7 +2286,7 @@ jobs:
 
       - name: Keep rehearsal checksum sentinel
         if: needs.changes.outputs.rehearsal != 'false'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -2313,10 +2313,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Download iOS IPA artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           github-token: ${{ contains(format(',{0},', needs.changes.outputs.reuse), ',ios,') && secrets.GITHUB_TOKEN || '' }}
           run-id: ${{ contains(format(',{0},', needs.changes.outputs.reuse), ',ios,') && needs.changes.outputs.reuse_run || github.run_id }}
@@ -2334,7 +2334,7 @@ jobs:
 
       - name: Keep rehearsal checksum sentinel
         if: needs.changes.outputs.rehearsal != 'false'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -2380,14 +2380,14 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
           fetch-tags: true
 
       - name: Download rehearsal sentinels and notes
         if: needs.changes.outputs.rehearsal != 'false'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: rehearsal-*
           path: rehearsal/
@@ -2420,7 +2420,7 @@ jobs:
 
       - name: Upload rehearsal release preview
         if: ${{ always() && needs.changes.outputs.rehearsal != 'false' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           overwrite: true
           retention-days: 14
@@ -2535,7 +2535,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           sparse-checkout: .github/scripts
 
@@ -2567,14 +2567,14 @@ jobs:
       VERSION: ${{ needs.changes.outputs.version }}
       REHEARSAL: ${{ needs.changes.outputs.rehearsal }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
 
       - name: Download rehearsal packages and manifest
         if: env.REHEARSAL == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: "{linux-uos-deb-*,rehearsal-sums-app}"
           path: uos
@@ -2606,7 +2606,7 @@ jobs:
 
       - name: Checkout reviewed UOS publisher library
         if: steps.assets.outputs.ready == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: guanzi008/appstore
           ref: cf7a44cab9064571a2f366e8660f8c14eea70763
@@ -2652,12 +2652,12 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           sparse-checkout: .github/scripts
 
       - name: Checkout tap
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: zerx-lab/homebrew-tap
           ssh-key: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
@@ -2746,7 +2746,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Cleanup artifacts and tag caches of published releases
         continue-on-error: true

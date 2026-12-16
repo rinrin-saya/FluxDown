@@ -26,12 +26,12 @@ jobs:
         working-directory: website-v2
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: "22"
+          node-version: "24"
 
       # 本地用 bun/pnpm，不维护 package-lock.json，故用 install 而非 ci（同 Dockerfile 约定）
       - name: Install dependencies
