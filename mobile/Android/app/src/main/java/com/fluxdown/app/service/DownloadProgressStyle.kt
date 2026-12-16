@@ -23,19 +23,20 @@ internal fun applyDownloadProgressStyle(builder: NotificationCompat.Builder, fra
         .setStyle(style)
 }
 
-/** HyperOS Live Updates also read smallIcon for the card and chip; largeIcon occupies the trailing slot. */
+/** Keep native Live Updates, with a monochrome card glyph and default-level island artwork. */
 internal fun applyDownloadNotificationIcon(builder: NotificationCompat.Builder, context: Context) {
     val hyperOs = Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) ||
         listOf("xiaomi", "redmi", "poco").any { Build.BRAND.equals(it, ignoreCase = true) }
-    builder.setSmallIcon(if (hyperOs) R.mipmap.ic_launcher else R.drawable.ic_stat_app)
+    if (hyperOs && Build.VERSION.SDK_INT >= 36) {
+        // Standard templates apply iconLevel; the island loads the resource at its default level.
+        builder.setSmallIcon(R.drawable.ic_live_download, 1)
+    } else {
+        builder.setSmallIcon(if (hyperOs) R.mipmap.ic_launcher else R.drawable.ic_stat_app)
+    }
+    builder
         .setLargeIcon(null as Icon?)
         .addExtras(android.os.Bundle().apply {
             putParcelable("miui.appIcon", Icon.createWithResource(context, R.mipmap.ic_launcher))
             putBoolean("miui.isGrayscaleIcon", false)
-            if (hyperOs && Build.VERSION.SDK_INT >= 36) {
-                // Let SystemUI replace the expanded template's tinted glyph with the app artwork.
-                // The island continues to use the unchanged smallIcon above.
-                putInt("miui.focus.iconId", android.R.id.icon)
-            }
         })
 }

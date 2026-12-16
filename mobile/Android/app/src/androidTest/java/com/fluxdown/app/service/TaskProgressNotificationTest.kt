@@ -60,6 +60,42 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         }
     }
 
+    fun testLiveIconRendersLauncherByDefaultAndOnlyArrowAtCardLevel() {
+        fun pixels(drawable: android.graphics.drawable.Drawable): android.graphics.Bitmap {
+            val bitmap = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
+            drawable.setBounds(0, 0, 96, 96)
+            drawable.draw(android.graphics.Canvas(bitmap))
+            return bitmap
+        }
+        val launcher = pixels(checkNotNull(context.getDrawable(R.mipmap.ic_launcher)))
+        val arrow = pixels(checkNotNull(context.getDrawable(R.drawable.ic_stat_app)))
+        val resource = checkNotNull(context.getDrawable(R.drawable.ic_live_download)).mutate()
+        assertEquals(0, resource.level)
+        assertTrue(launcher.sameAs(pixels(resource)))
+        resource.level = 1
+        assertTrue(arrow.sameAs(pixels(resource)))
+        // Tinting the card must retain the arrow's transparent silhouette, rather than a solid tile.
+        resource.setColorFilter(android.graphics.Color.BLACK, android.graphics.PorterDuff.Mode.SRC_ATOP)
+        val tinted = pixels(resource)
+        assertEquals(0, android.graphics.Color.alpha(tinted.getPixel(0, 0)))
+        assertEquals(android.graphics.Color.BLACK, tinted.getPixel(48, 48))
+        for (bytes in listOf(0L, 25L, 75L, 100L)) {
+            val notification = build(transfer().copy(downloadedBytes = bytes))
+            assertDownloadIcon(notification)
+            if (Build.VERSION.SDK_INT >= 36) {
+                assertTrue(NotificationCompat.hasPromotableCharacteristics(notification))
+                assertEquals("android.app.Notification\$ProgressStyle", notification.extras.getString(Notification.EXTRA_TEMPLATE))
+            }
+            val loaded = checkNotNull(notification.smallIcon.loadDrawable(context)).mutate()
+            if (notification.smallIcon.resId == R.drawable.ic_live_download) {
+                assertEquals(0, loaded.level)
+                assertTrue(launcher.sameAs(pixels(loaded)))
+                loaded.level = notification.iconLevel
+                assertTrue(arrow.sameAs(pixels(loaded)))
+            }
+        }
+    }
+
     fun testUnknownSizeDoesNotInventPercentageOrEta() {
         val notification = build(transfer().copy(totalBytes = 0))
         assertNull(NotificationCompat.getShortCriticalText(notification))
@@ -286,7 +322,10 @@ class TaskProgressNotificationTest : AndroidTestCase() {
     private fun assertDownloadIcon(notification: Notification) {
         val hyperOs = Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) ||
             listOf("xiaomi", "redmi", "poco").any { Build.BRAND.equals(it, ignoreCase = true) }
-        val expectedSmallIcon = if (hyperOs) R.mipmap.ic_launcher else R.drawable.ic_stat_app
+        val leveledIcon = hyperOs && Build.VERSION.SDK_INT >= 36
+        val expectedSmallIcon = if (leveledIcon) R.drawable.ic_live_download
+            else if (hyperOs) R.mipmap.ic_launcher else R.drawable.ic_stat_app
+        assertEquals(if (leveledIcon) 1 else 0, notification.iconLevel)
         assertEquals(expectedSmallIcon, notification.smallIcon.resId)
         assertEquals(context.packageName, notification.smallIcon.resPackage)
         assertNull(notification.getLargeIcon())
@@ -298,11 +337,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertEquals(context.packageName, appIcon.resPackage)
         assertTrue(notification.extras.containsKey("miui.isGrayscaleIcon"))
         assertFalse(notification.extras.getBoolean("miui.isGrayscaleIcon"))
-        if (hyperOs && Build.VERSION.SDK_INT >= 36) {
-            assertEquals(android.R.id.icon, notification.extras.getInt("miui.focus.iconId"))
-        } else {
-            assertFalse(notification.extras.containsKey("miui.focus.iconId"))
-        }
+        assertFalse(notification.extras.containsKey("miui.focus.iconId"))
         assertNull(notification.contentView)
         assertNull(notification.bigContentView)
         assertNull(notification.headsUpContentView)

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Island image loaders use level 0; standard notification templates apply iconLevel 1. -->
+<level-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:minLevel="0" android:maxLevel="0" android:drawable="@mipmap/ic_launcher" />
+    <item android:minLevel="1" android:maxLevel="10000" android:drawable="@drawable/ic_stat_app" />
+</level-list>
