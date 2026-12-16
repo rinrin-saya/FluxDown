@@ -7,6 +7,8 @@ name: CI
 # workflow_dispatch = 全量运行（忽略路径过滤）：发版前在发布分支上跑一遍，release.yml 的 CI 门禁认它。
 # Set the repository variable FLUXDOWN_ANDROID_ONLY=true to pause all non-Android build/test jobs.
 # Leave it unset or set it to false to retain the full upstream CI.
+# Android release signing reads repository secrets ANDROID_NATIVE_KEYSTORE_BASE64 /
+# ANDROID_NATIVE_KEYSTORE_PASSWORD / ANDROID_NATIVE_KEY_ALIAS / ANDROID_NATIVE_KEY_PASSWORD.
 on:
   push:
     branches: [main]
@@ -542,31 +544,41 @@ jobs:
           :core:testDebugUnitTest :fluxui:testDebugUnitTest :bridge:testDebugUnitTest
           :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
 
+      - name: Decode Android release signing keystore
+        env:
+          ANDROID_NATIVE_KEYSTORE_BASE64: ${{ secrets.ANDROID_NATIVE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_NATIVE_KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_NATIVE_KEYSTORE_BASE64 未配置"
+            exit 1
+          fi
+          umask 077
+          echo "$ANDROID_NATIVE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/fluxdown-release.p12"
+
       - name: Build Android Release and run release lint
+        env:
+          FLUXDOWN_ANDROID_KEYSTORE: ${{ runner.temp }}/fluxdown-release.p12
+          FLUXDOWN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_NATIVE_KEYSTORE_PASSWORD }}
+          FLUXDOWN_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_NATIVE_KEY_ALIAS }}
+          FLUXDOWN_ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_NATIVE_KEY_PASSWORD }}
         run: >-
           ./gradlew --no-daemon -Pfluxdown.abis=arm64-v8a -Pfluxdown.ciMavenCentralMirror=true -Pfluxdown.version="$FLUXDOWN_APP_VERSION"
           :app:assembleRelease :app:lintRelease
 
-      - name: Prepare unsigned and CI-test-signed Release APKs
+      - name: Prepare signed Release APK
         run: |
           set -euo pipefail
-          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          apk=app/build/outputs/apk/release/app-release.apk
           out=app/build/outputs/ci-release
           test -f "$apk"
-          test -f "$HOME/.android/debug.keystore"
           mkdir -p "$out"
-          cp "$apk" "$out/FluxDown-android-arm64-release-unsigned.apk"
+          cp "$apk" "$out/FluxDown-android-arm64-release-signed.apk"
           build_tools="$(printf '%s\n' "${ANDROID_HOME:?}"/build-tools/* | sort -V | tail -n 1)"
-          "$build_tools/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-key-alias androiddebugkey \
-            --ks-pass pass:android --key-pass pass:android \
-            --out "$out/FluxDown-android-arm64-release-ci-signed.apk" "$apk"
-          "$build_tools/apksigner" verify --verbose --min-sdk-version 26 "$out/FluxDown-android-arm64-release-ci-signed.apk"
+          "$build_tools/apksigner" verify --verbose --print-certs --min-sdk-version 26 "$out/FluxDown-android-arm64-release-signed.apk"
           (cd "$out" && sha256sum ./*.apk > SHA256SUMS.txt)
           printf '%s\n' \
             'Release build with the project Rust optimizations and R8 enabled.' \
-            '*-unsigned.apk requires your own signing key before installation.' \
-            '*-ci-signed.apk is installable and uses this CI run debug certificate, not an official release key.' \
-            'CI certificates can change across runs and cannot update official installations.' > "$out/README.txt"
+            'Signed with the long-term FluxDown Android release key stored in the repository Actions secrets.' > "$out/README.txt"
 
       - name: Verify Android APK versions
         run: |
@@ -585,8 +597,7 @@ jobs:
           aapt = latest / "aapt2"
           apks = [
               Path("app/build/outputs/apk/debug/app-debug.apk"),
-              Path("app/build/outputs/ci-release/FluxDown-android-arm64-release-unsigned.apk"),
-              Path("app/build/outputs/ci-release/FluxDown-android-arm64-release-ci-signed.apk"),
+              Path("app/build/outputs/ci-release/FluxDown-android-arm64-release-signed.apk"),
           ]
           evidence["apks"] = []
           for apk in apks:
