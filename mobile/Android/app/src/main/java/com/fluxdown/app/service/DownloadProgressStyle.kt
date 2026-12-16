@@ -32,5 +32,10 @@ internal fun applyDownloadNotificationIcon(builder: NotificationCompat.Builder, 
         .addExtras(android.os.Bundle().apply {
             putParcelable("miui.appIcon", Icon.createWithResource(context, R.mipmap.ic_launcher))
             putBoolean("miui.isGrayscaleIcon", false)
+            if (hyperOs && Build.VERSION.SDK_INT >= 36) {
+                // Let SystemUI replace the expanded template's tinted glyph with the app artwork.
+                // The island continues to use the unchanged smallIcon above.
+                putInt("miui.focus.iconId", android.R.id.icon)
+            }
         })
 }

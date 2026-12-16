@@ -298,6 +298,14 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertEquals(context.packageName, appIcon.resPackage)
         assertTrue(notification.extras.containsKey("miui.isGrayscaleIcon"))
         assertFalse(notification.extras.getBoolean("miui.isGrayscaleIcon"))
+        if (hyperOs && Build.VERSION.SDK_INT >= 36) {
+            assertEquals(android.R.id.icon, notification.extras.getInt("miui.focus.iconId"))
+        } else {
+            assertFalse(notification.extras.containsKey("miui.focus.iconId"))
+        }
+        assertNull(notification.contentView)
+        assertNull(notification.bigContentView)
+        assertNull(notification.headsUpContentView)
     }
 
     private fun assertCompleted(notification: Notification) {
