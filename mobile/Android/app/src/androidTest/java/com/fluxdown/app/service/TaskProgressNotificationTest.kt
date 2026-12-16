@@ -40,7 +40,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertNotNull(notification.contentIntent)
         assertNotNull(notification.deleteIntent)
         assertEquals(0, NotificationCompat.getActionCount(notification))
-        assertEquals(R.drawable.ic_stat_app, notification.smallIcon.resId)
+        assertEquals(R.mipmap.ic_launcher, notification.smallIcon.resId)
         assertEquals(rankAtMs, notification.`when`)
         assertEquals(rankAtMs, build(transfer.copy(downloadedBytes = 75)).`when`)
         assertFalse(NotificationCompat.getShowWhen(notification))
@@ -151,7 +151,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         }
     }
 
-    fun testCompletedButtonsAndContentUseTheNotificationActionHandler() {
+    fun testCompletedButtonsOpenFilesWithoutHomeActivity() {
         val file = File.createTempFile("completed-actions-", ".zip", context.filesDir)
         val task = Task(
             taskId = "任务 / one", url = "https://example.com/archive.zip", originUrl = "",
@@ -169,7 +169,8 @@ class TaskProgressNotificationTest : AndroidTestCase() {
             for (index in actual.indices) {
                 val action = listOf(NotificationIntents.ACTION_OPEN, NotificationIntents.ACTION_OPEN_FILE, NotificationIntents.ACTION_SHARE)[index]
                 val expected = PendingIntent.getActivity(
-                    context, 9045, Intent(context, HomeActivity::class.java).setAction(action).setData(identity),
+                    context, 9045, Intent(context, if (index == 0) HomeActivity::class.java else CompletedNotificationActivity::class.java)
+                        .setAction(action).setData(identity),
                     PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
                 )
                 assertNotNull(expected)
@@ -186,6 +187,38 @@ class TaskProgressNotificationTest : AndroidTestCase() {
             actual.forEach { it.cancel() }
         } finally {
             assertTrue(file.delete())
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun testCompletionUpdatesTheSameCardAndSurvivesColdStartCleanup() {
+        if (Build.VERSION.SDK_INT < 36) return
+        val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+        assertTrue("Grant POST_NOTIFICATIONS before running this test", manager.areNotificationsEnabled())
+        manager.createNotificationChannel(NotificationChannel(TASK_PROGRESS_CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW))
+        val taskId = "live-handoff-test"
+        try {
+            manager.notify(taskId, TASK_PROGRESS_ID, build(transfer().copy(taskId = taskId)))
+            SystemClock.sleep(500)
+            val completed = DownloadNotifier.buildCompletedNotification(
+                context, context.str(R.string.downloadCompleted), "archive.zip", HostRef.Local.ID,
+                taskId, null, 9047, withActions = false,
+            )
+            assertEquals(TASK_PROGRESS_CHANNEL, completed.channelId)
+            assertEquals(rankAtMs, completed.`when`)
+            manager.notify(taskId, TASK_PROGRESS_ID, completed)
+            SystemClock.sleep(500)
+            DownloadServiceController.clearOrphanedTaskNotifications(context)
+            val cards = manager.activeNotifications.filter { it.tag == taskId }
+            assertEquals(1, cards.size)
+            assertTrue(cards.single().notification.extras.getBoolean(EXTRA_COMPLETED_DOWNLOAD))
+            DownloadNotifier.dismissCompletedNotification(context, Intent(NotificationIntents.ACTION_OPEN)
+                .putExtra(NotificationIntents.EXTRA_COMPLETED_TAG, taskId)
+                .putExtra(NotificationIntents.EXTRA_COMPLETED_ID, TASK_PROGRESS_ID))
+            SystemClock.sleep(500)
+            assertFalse(manager.activeNotifications.any { it.tag == taskId })
+        } finally {
+            manager.cancel(taskId, TASK_PROGRESS_ID)
         }
     }
 
@@ -231,7 +264,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         )
 
     private fun assertCompleted(notification: Notification) {
-        assertEquals(R.drawable.ic_stat_app, notification.smallIcon.resId)
+        assertEquals(R.mipmap.ic_launcher, notification.smallIcon.resId)
         assertNotNull(notification.contentIntent)
         assertEquals(Build.VERSION.SDK_INT >= 36, NotificationCompat.getOngoing(notification))
         assertEquals(Build.VERSION.SDK_INT >= 36, NotificationCompat.isRequestPromotedOngoing(notification))

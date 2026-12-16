@@ -28,6 +28,7 @@ import com.fluxdown.app.i18n.str
 import com.fluxdown.core.format.Format
 import com.fluxdown.core.model.HostRef
 import com.fluxdown.core.model.TaskStatus
+import com.fluxdown.core.protocol.preferences
 import com.fluxdown.core.store.Transfer
 import com.fluxdown.core.store.TransferSummary
 import kotlinx.coroutines.CoroutineScope
@@ -44,8 +45,8 @@ import kotlinx.coroutines.launch
 private const val TAG = "FluxDownService"
 private const val CHANNEL_ID = "fluxdown_downloads"
 private const val NOTIFICATION_ID = 1001
-private const val TASK_PROGRESS_CHANNEL = "fluxdown_task_progress"
-private const val TASK_PROGRESS_ID = 1002
+internal const val TASK_PROGRESS_CHANNEL = "fluxdown_task_progress"
+internal const val TASK_PROGRESS_ID = 1002
 private const val ACTION_DISMISS_TASK_PROGRESS = "com.fluxdown.app.action.DISMISS_TASK_PROGRESS"
 private const val ACTION_TASK_PROGRESS_PERMISSION_RESULT = "com.fluxdown.app.action.TASK_PROGRESS_PERMISSION_RESULT"
 
@@ -106,7 +107,7 @@ class DownloadService : Service() {
                     val notice = shownTasks.remove(taskId) ?: return
                     taskProgressSelection.dismiss(taskId)
                     // A progress update can slip in between the swipe and delivery of its delete intent.
-                    notificationManager.cancel(taskId, TASK_PROGRESS_ID)
+                    if (!hasCompletedTaskNotification(taskId)) notificationManager.cancel(taskId, TASK_PROGRESS_ID)
                     notice.release()
                 }
                 NotificationManager.ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED -> {
@@ -280,14 +281,22 @@ class DownloadService : Service() {
         while (posted.hasNext()) {
             val (taskId, notice) = posted.next()
             if (transfers.any { it.taskId == taskId }) continue
-            notificationManager.cancel(taskId, TASK_PROGRESS_ID)
+            val state = (application as FluxApplication).container.localState.value
+            val completing = Build.VERSION.SDK_INT >= 36 && state.task(taskId)?.status == TaskStatus.Completed &&
+                state.preferences.bool("download.notify_on_complete", true) && !DownloadNotifier.foreground
+            if (!completing && !hasCompletedTaskNotification(taskId)) notificationManager.cancel(taskId, TASK_PROGRESS_ID)
             notice.release()
             posted.remove()
         }
     }
 
+    private fun hasCompletedTaskNotification(taskId: String): Boolean = notificationManager.activeNotifications.any {
+        it.id == TASK_PROGRESS_ID && it.tag == taskId && it.notification.extras.getBoolean(EXTRA_COMPLETED_DOWNLOAD)
+    }
+
     private fun currentTaskTransfer(container: AppContainer, snapshot: LocalActivity, selected: Transfer): Transfer? {
         val activity = container.localActivity.value
+        if (container.localState.value.task(selected.taskId)?.status != TaskStatus.Downloading) return null
         if (!activity.busy || activity.stale || !allowsTaskProgress()) return null
         if (activity === snapshot) return selected
         return activity.transfers.firstOrNull { it.taskId == selected.taskId && it.status == TaskStatus.Downloading }
@@ -404,7 +413,7 @@ internal fun buildTaskProgressNotification(
     dismiss: PendingIntent,
 ): android.app.Notification {
     val builder = progressBuilder(context, TASK_PROGRESS_CHANNEL, rankAtMs)
-        .setSmallIcon(R.drawable.ic_stat_app)
+        .setSmallIcon(R.mipmap.ic_launcher)
         .setContentIntent(open)
         .setDeleteIntent(dismiss)
     showTransfer(context, builder, transfer)
@@ -554,11 +563,12 @@ object DownloadServiceController {
         }
     }
 
-    /** 冷启动时服务还未发布通知，本机空闲也要清掉上个进程留下的逐任务卡片。 */
+    /** Cold start removes orphaned progress cards and preserves completed cards until user interaction. */
     internal fun clearOrphanedTaskNotifications(context: Context) {
         val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
         for (entry in manager.activeNotifications) {
-            if (entry.id == TASK_PROGRESS_ID && entry.notification.channelId == TASK_PROGRESS_CHANNEL) {
+            if (entry.id == TASK_PROGRESS_ID && entry.notification.channelId == TASK_PROGRESS_CHANNEL &&
+                !entry.notification.extras.getBoolean(EXTRA_COMPLETED_DOWNLOAD)) {
                 manager.cancel(entry.tag, entry.id)
             }
         }

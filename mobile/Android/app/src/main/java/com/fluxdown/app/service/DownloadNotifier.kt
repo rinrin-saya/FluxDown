@@ -66,12 +66,13 @@ object NotificationIntents {
     internal const val ACTION_SHARE = "com.fluxdown.app.action.SHARE_NOTIFICATION_TASK"
     const val EXTRA_TASK = "fluxdown.task"
     const val EXTRA_HOST = "fluxdown.host"
+    internal const val EXTRA_COMPLETED_ID = "fluxdown.completedNotificationId"
     internal const val EXTRA_COMPLETED_TAG = "fluxdown.completedNotificationTag"
 
     /** 打开 [hostId] 的下载页；[taskId] 非空时再推入该任务详情。[identity] 区分共用 [code] 的通知。 */
     fun pending(
         context: Context, hostId: String, taskId: String, code: Int, identity: Uri? = null, action: String = ACTION_OPEN,
-        completedTag: String? = null,
+        completedTag: String? = null, completedId: Int = 2001,
     ): PendingIntent {
         val intent = Intent(context, HomeActivity::class.java)
             .setAction(action)
@@ -79,6 +80,7 @@ object NotificationIntents {
             .putExtra(EXTRA_HOST, hostId)
             .putExtra(EXTRA_TASK, taskId)
             .putExtra(EXTRA_COMPLETED_TAG, completedTag)
+            .putExtra(EXTRA_COMPLETED_ID, completedId)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         return PendingIntent.getActivity(context, code, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
@@ -277,7 +279,7 @@ object DownloadNotifier {
         }
     }
 
-    private fun flush(container: AppContainer, context: Context) {
+    private suspend fun flush(container: AppContainer, context: Context) {
         flushJob = null
         val pending = batches.entries.map { it.key to it.value.toList() }
         batches.clear()
@@ -288,7 +290,14 @@ object DownloadNotifier {
             if (hostId != current && hostId != HostRef.Local.ID) continue
             val state = if (hostId == current) container.store.state.value else container.localState.value
             if (foreground) announceInApp(hostId, events)
-            for (item in NotificationBatch.plan(events)) {
+            val localCompletions = if (hostId == HostRef.Local.ID && Build.VERSION.SDK_INT >= 36) {
+                events.filter { it.kind == NotificationEvent.Kind.Completed }
+            } else emptyList()
+            for ((index, event) in localCompletions.withIndex()) {
+                if (index > 0) delay(300)
+                postSingle(context, event, hostId, state, withActions)
+            }
+            for (item in NotificationBatch.plan(events - localCompletions.toSet())) {
                 when (item) {
                     is NotificationItem.Single -> postSingle(context, item.event, hostId, state, withActions)
                     is NotificationItem.Summary -> postSummary(context, item, hostId)
@@ -336,8 +345,10 @@ object DownloadNotifier {
                     .build()
             }
         }
+        val localCompletion = event.kind == NotificationEvent.Kind.Completed && hostId == HostRef.Local.ID && Build.VERSION.SDK_INT >= 36
         val prefix = if (event.kind == NotificationEvent.Kind.Completed) "done" else "fail"
-        notify(context, "$prefix.$hostId.${event.taskId}", notification)
+        notify(context, if (localCompletion) event.taskId else "$prefix.$hostId.${event.taskId}", notification,
+            if (localCompletion) TASK_PROGRESS_ID else NOTIFICATION_ID)
     }
 
     private fun postSummary(context: Context, item: NotificationItem.Summary, hostId: String) {
@@ -394,14 +405,14 @@ object DownloadNotifier {
      */
     private fun addFileActions(
         builder: NotificationCompat.Builder, context: Context, hostId: String, task: Task,
-        code: Int, identity: Uri, notificationTag: String,
+        code: Int, identity: Uri, notificationTag: String, notificationId: Int,
     ) {
-        if (completedDownloadFileIntents(context, hostId, task) == null) return
-        builder.addAction(0, context.str(R.string.mobileNotifActionOpen), NotificationIntents.pending(
-            context, hostId, task.taskId, code, identity, NotificationIntents.ACTION_OPEN_FILE, notificationTag,
+        val targets = completedDownloadFileIntents(context, hostId, task) ?: return
+        builder.addAction(0, context.str(R.string.mobileNotifActionOpen), CompletedNotificationActivity.pending(
+            context, targets.open, code, identity, NotificationIntents.ACTION_OPEN_FILE, notificationTag, notificationId,
         ))
-        builder.addAction(0, context.str(R.string.mobileNotifActionShare), NotificationIntents.pending(
-            context, hostId, task.taskId, code, identity, NotificationIntents.ACTION_SHARE, notificationTag,
+        builder.addAction(0, context.str(R.string.mobileNotifActionShare), CompletedNotificationActivity.pending(
+            context, targets.share, code, identity, NotificationIntents.ACTION_SHARE, notificationTag, notificationId,
         ))
     }
 
@@ -419,19 +430,28 @@ object DownloadNotifier {
     ): android.app.Notification {
         // Include the posted tag in PendingIntent identity, including distinct completion batches.
         val identity = Uri.Builder().scheme("fluxdown").authority("completed-notification").appendPath(notificationTag).build()
-        val builder = NotificationCompat.Builder(context, CHANNEL_COMPLETED)
-            .setSmallIcon(R.drawable.ic_stat_app)
+        val local = hostId == HostRef.Local.ID && taskId.isNotEmpty() && Build.VERSION.SDK_INT >= 36
+        val postedTag = if (local) taskId else notificationTag
+        val postedId = if (local) TASK_PROGRESS_ID else NOTIFICATION_ID
+        val existing = context.getSystemService(android.app.NotificationManager::class.java)?.activeNotifications
+            ?.firstOrNull { it.id == postedId && it.tag == postedTag }
+        val builder = NotificationCompat.Builder(context, if (local) TASK_PROGRESS_CHANNEL else CHANNEL_COMPLETED)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setWhen(existing?.notification?.`when` ?: System.currentTimeMillis())
+            .setShowWhen(false)
+            .setOnlyAlertOnce(true)
+            .addExtras(android.os.Bundle().apply { putBoolean(EXTRA_COMPLETED_DOWNLOAD, true) })
             .setColor(NotificationTint)
             .setContentTitle(title)
             .setContentText(body)
-            .setContentIntent(NotificationIntents.pending(context, hostId, taskId, code, identity, completedTag = notificationTag))
+            .setContentIntent(NotificationIntents.pending(context, hostId, taskId, code, identity, completedTag = postedTag, completedId = postedId))
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
         if (Build.VERSION.SDK_INT >= 36) {
             builder.setProgress(PROGRESS_MAX, PROGRESS_MAX, false).setSubText("100%")
             applyDownloadProgressStyle(builder, fraction = 1f, ongoing = true)
         }
-        if (withActions && task != null) addFileActions(builder, context, hostId, task, code, identity, notificationTag)
+        if (withActions && task != null) addFileActions(builder, context, hostId, task, code, identity, postedTag, postedId)
         return builder.build()
     }
 
@@ -439,17 +459,17 @@ object DownloadNotifier {
     internal fun dismissCompletedNotification(context: Context, intent: Intent) {
         if (!NotificationIntents.accepts(intent)) return
         val tag = intent.getStringExtra(NotificationIntents.EXTRA_COMPLETED_TAG) ?: return
-        cancel(context, tag)
+        NotificationManagerCompat.from(context).cancel(tag, intent.getIntExtra(NotificationIntents.EXTRA_COMPLETED_ID, NOTIFICATION_ID))
     }
 
     // ── 底层 ────────────────────────────────────────────────────────────────
 
     /** 系统通知被关闭 / 未授权时不发（[NotificationManagerCompat.areNotificationsEnabled] 已含 Android 13+ 运行时权限）。 */
     @SuppressLint("MissingPermission")
-    private fun notify(context: Context, tag: String, notification: android.app.Notification) {
+    private fun notify(context: Context, tag: String, notification: android.app.Notification, id: Int = NOTIFICATION_ID) {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return
-        manager.notify(tag, NOTIFICATION_ID, notification)
+        manager.notify(tag, id, notification)
     }
 
     private fun cancel(context: Context, tag: String) {
@@ -461,6 +481,9 @@ object DownloadNotifier {
         fun channel(id: String, importance: Int, name: Int) = NotificationChannelCompat.Builder(id, importance)
             .setName(context.str(name))
             .build()
+        if (context.getSystemService(android.app.NotificationManager::class.java)?.getNotificationChannel(TASK_PROGRESS_CHANNEL) == null) {
+            manager.createNotificationChannel(channel(TASK_PROGRESS_CHANNEL, NotificationManagerCompat.IMPORTANCE_LOW, R.string.mobileDlNotifTaskChannel))
+        }
         manager.createNotificationChannel(channel(CHANNEL_COMPLETED, NotificationManagerCompat.IMPORTANCE_DEFAULT, R.string.mobileNotifChannelCompleted))
         manager.createNotificationChannel(channel(CHANNEL_FAILED, NotificationManagerCompat.IMPORTANCE_HIGH, R.string.mobileNotifChannelFailed))
         manager.createNotificationChannel(channel(CHANNEL_SELECTION, NotificationManagerCompat.IMPORTANCE_HIGH, R.string.mobileNotifChannelSelection))
