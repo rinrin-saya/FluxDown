@@ -22,8 +22,11 @@ internal fun applyDownloadProgressStyle(builder: NotificationCompat.Builder, fra
         .setStyle(style)
 }
 
-/** Keep the full-color launcher artwork separate from the monochrome status-bar icon. */
+/** HyperOS reads the leading app icon from extras; largeIcon occupies the trailing slot. */
 internal fun applyDownloadNotificationIcon(builder: NotificationCompat.Builder, context: Context) {
     builder.setSmallIcon(R.drawable.ic_stat_app)
-        .setLargeIcon(Icon.createWithResource(context, R.mipmap.ic_launcher))
+        .setLargeIcon(null as Icon?)
+        .addExtras(android.os.Bundle().apply {
+            putParcelable("miui.appIcon", Icon.createWithResource(context, R.mipmap.ic_launcher))
+        })
 }

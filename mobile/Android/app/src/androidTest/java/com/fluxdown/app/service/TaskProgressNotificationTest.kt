@@ -41,8 +41,12 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertNotNull(notification.deleteIntent)
         assertEquals(0, NotificationCompat.getActionCount(notification))
         assertEquals(R.drawable.ic_stat_app, notification.smallIcon.resId)
-        assertNotNull(notification.getLargeIcon())
-        assertEquals(R.mipmap.ic_launcher, notification.getLargeIcon().resId)
+        assertNull(notification.getLargeIcon())
+        val appIcon = androidx.core.os.BundleCompat.getParcelable(
+            notification.extras, "miui.appIcon", android.graphics.drawable.Icon::class.java,
+        )
+        assertNotNull(appIcon)
+        assertEquals(R.mipmap.ic_launcher, checkNotNull(appIcon).resId)
         assertEquals(rankAtMs, notification.`when`)
         assertEquals(rankAtMs, build(transfer.copy(downloadedBytes = 75)).`when`)
         assertFalse(NotificationCompat.getShowWhen(notification))
@@ -287,8 +291,12 @@ class TaskProgressNotificationTest : AndroidTestCase() {
 
     private fun assertCompleted(notification: Notification) {
         assertEquals(R.drawable.ic_stat_app, notification.smallIcon.resId)
-        assertNotNull(notification.getLargeIcon())
-        assertEquals(R.mipmap.ic_launcher, notification.getLargeIcon().resId)
+        assertNull(notification.getLargeIcon())
+        val appIcon = androidx.core.os.BundleCompat.getParcelable(
+            notification.extras, "miui.appIcon", android.graphics.drawable.Icon::class.java,
+        )
+        assertNotNull(appIcon)
+        assertEquals(R.mipmap.ic_launcher, checkNotNull(appIcon).resId)
         assertNotNull(notification.contentIntent)
         assertEquals(Build.VERSION.SDK_INT >= 36, NotificationCompat.getOngoing(notification))
         assertEquals(Build.VERSION.SDK_INT >= 36, NotificationCompat.isRequestPromotedOngoing(notification))
