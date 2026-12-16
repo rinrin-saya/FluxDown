@@ -17,14 +17,12 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
-import androidx.compose.runtime.snapshotFlow
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.fluxdown.app.AppContainer
 import com.fluxdown.app.FluxApplication
 import com.fluxdown.app.R
-import com.fluxdown.app.data.DeviceSettings
 import com.fluxdown.app.diag.AppDiagnostics
 import com.fluxdown.app.i18n.str
 import com.fluxdown.core.format.Format
@@ -146,11 +144,6 @@ class DownloadService : Service() {
                 },
                 ContextCompat.RECEIVER_NOT_EXPORTED,
             )
-        }
-        scope.launch {
-            snapshotFlow { DeviceSettings.of(this@DownloadService).notifyActions }.collect {
-                if (watcher?.isActive == true) requestNotificationRefresh()
-            }
         }
         AppDiagnostics.event("download service created")
     }
@@ -303,13 +296,12 @@ class DownloadService : Service() {
     private suspend fun showTaskNotifications(container: AppContainer, activity: LocalActivity, transfers: List<Transfer>) {
         removeTaskNotificationsExcept(transfers)
         val now = SystemClock.elapsedRealtime()
-        val withActions = DeviceSettings.of(this).notifyActions
         var activeIds: Set<String>? = null
         for (selected in transfers) {
             val taskId = selected.taskId
             val candidate = currentTaskTransfer(container, activity, selected) ?: continue
             val notice = shownTasks[taskId]
-            if (notice != null && notice.transfer == candidate && notice.withActions == withActions) {
+            if (notice != null && notice.transfer == candidate) {
                 val ids = activeIds ?: if (now - lastTaskNoticeCheckAtMs >= TASK_NOTICE_CHECK_MS) {
                     lastTaskNoticeCheckAtMs = now
                     notificationManager.activeNotifications.mapNotNullTo(HashSet(shownTasks.size)) {
@@ -334,15 +326,12 @@ class DownloadService : Service() {
                 currentTaskTransfer(container, activity, selected) ?: continue
             } else candidate
             val taskNotice = notice ?: newTaskProgressNotice(taskId).also { shownTasks[taskId] = it }
-            val actionButtons = DeviceSettings.of(this).notifyActions
             val notification = buildTaskProgressNotification(
                 this, transfer, taskNotice.rankAtMs, taskNotice.open, taskNotice.dismiss,
-                taskNotice.openFile, taskNotice.share, actionButtons,
             )
             notificationManager.notify(taskId, TASK_PROGRESS_ID, notification)
             lastProgressPostAtMs = SystemClock.elapsedRealtime()
             taskNotice.transfer = transfer
-            taskNotice.withActions = actionButtons
             taskNotice.missingAtLastCheck = false
         }
     }
@@ -356,16 +345,8 @@ class DownloadService : Service() {
             Intent(ACTION_DISMISS_TASK_PROGRESS).setPackage(packageName).setData(identity),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_CANCEL_CURRENT,
         )
-        val openFile = NotificationIntents.pending(
-            this, HostRef.Local.ID, taskId, TASK_PROGRESS_ID,
-            identity.buildUpon().appendPath("open").build(), NotificationIntents.ACTION_OPEN_FILE,
-        )
-        val share = NotificationIntents.pending(
-            this, HostRef.Local.ID, taskId, TASK_PROGRESS_ID,
-            identity.buildUpon().appendPath("share").build(), NotificationIntents.ACTION_SHARE,
-        )
         taskRankSeq++
-        return TaskProgressNotice(open, dismiss, openFile, share, rankAnchorMs - taskRankSeq)
+        return TaskProgressNotice(open, dismiss, rankAnchorMs - taskRankSeq)
     }
 
     private fun clearTaskNotifications() = removeTaskNotificationsExcept(emptyList())
@@ -373,19 +354,14 @@ class DownloadService : Service() {
     private class TaskProgressNotice(
         val open: PendingIntent,
         val dismiss: PendingIntent,
-        val openFile: PendingIntent,
-        val share: PendingIntent,
         val rankAtMs: Long,
     ) {
         var transfer: Transfer? = null
-        var withActions: Boolean? = null
         var missingAtLastCheck = false
 
         fun release() {
             open.cancel()
             dismiss.cancel()
-            openFile.cancel()
-            share.cancel()
         }
     }
 
@@ -418,6 +394,7 @@ class DownloadService : Service() {
 /**
  * Android 16+ task cards use Live Updates. Keep promotion on the dismissible task card so a dismissed
  * task cannot reappear as a promoted foreground summary. The system controls promotion and demotion.
+ * In-progress cards have no action buttons; tapping the card still opens task details.
  */
 internal fun buildTaskProgressNotification(
     context: Context,
@@ -425,18 +402,11 @@ internal fun buildTaskProgressNotification(
     rankAtMs: Long,
     open: PendingIntent,
     dismiss: PendingIntent,
-    openFile: PendingIntent,
-    share: PendingIntent,
-    withActions: Boolean,
 ): android.app.Notification {
     val builder = progressBuilder(context, TASK_PROGRESS_CHANNEL, rankAtMs)
         .setContentIntent(open)
         .setDeleteIntent(dismiss)
     showTransfer(context, builder, transfer)
-    if (withActions) {
-        builder.addAction(0, context.str(R.string.mobileNotifActionOpen), openFile)
-            .addAction(0, context.str(R.string.mobileNotifActionShare), share)
-    }
     if (Build.VERSION.SDK_INT >= 36 && transfer.status == TaskStatus.Downloading) {
         val fraction = transfer.fraction
         val style = NotificationCompat.ProgressStyle()

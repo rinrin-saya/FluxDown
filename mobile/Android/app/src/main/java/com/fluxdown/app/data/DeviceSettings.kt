@@ -18,7 +18,7 @@ class DeviceSettings private constructor(private val prefs: SharedPreferences) {
     var notifyOnFailure by mutableStateOf(prefs.getBoolean(KEY_NOTIFY_ON_FAIL, true))
         private set
 
-    /** 下载进度与完成通知附「打开」「分享」操作按钮（默认开）。 */
+    /** 下载完成通知附「打开」「分享」操作按钮（默认开）。 */
     var notifyActions by mutableStateOf(prefs.getBoolean(KEY_NOTIFY_ACTIONS, true))
         private set
 

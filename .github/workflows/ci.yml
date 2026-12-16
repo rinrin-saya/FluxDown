@@ -474,6 +474,51 @@ jobs:
         working-directory: mobile/Android
     steps:
       - uses: actions/checkout@v5
+      - name: Resolve upstream Android version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY_VERSION'
+          import json
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+          from urllib.parse import quote
+
+          upstream = "zerx-lab/FluxDown"
+          def api(path):
+              return json.loads(subprocess.check_output(["gh", "api", path], text=True))
+
+          release = api(f"repos/{upstream}/releases/latest")
+          tag = release["tag_name"]
+          match = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", tag)
+          if release["draft"] or release["prerelease"] or match is None:
+              raise SystemExit(f"Expected an upstream stable version tag, got {tag!r}")
+          major, minor, patch = map(int, match.groups())
+          code = major * 1_000_000 + minor * 10_000 + patch * 100
+          if major > 2000 or minor > 99 or patch > 99 or code <= 0:
+              raise SystemExit(f"Upstream version is outside the Android versionCode range: {tag}")
+          version = tag[1:]
+          commit = api(f"repos/{upstream}/commits/{quote(tag, safe='')}")["sha"]
+          owner = os.environ["GITHUB_REPOSITORY"].split("/")[0]
+          source = os.environ["GITHUB_SHA"]
+          comparison = api(f"repos/{upstream}/compare/{commit}...{owner}:{source}")
+          if (comparison["status"] not in ("ahead", "identical") or comparison["behind_by"] != 0
+                  or comparison["merge_base_commit"]["sha"] != commit):
+              raise SystemExit(f"Upstream {tag} is not included in this source commit; sync its code before using its version")
+          evidence = {
+              "upstream": upstream, "tag": tag, "releaseUrl": release["html_url"],
+              "upstreamCommit": commit, "sourceCommit": source,
+              "versionName": version, "versionCode": code,
+          }
+          output = Path("app/build/outputs/ci-version.json")
+          output.parent.mkdir(parents=True, exist_ok=True)
+          output.write_text(json.dumps(evidence, indent=2) + "\n")
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              env.write(f"FLUXDOWN_APP_VERSION={version}\nFLUXDOWN_VERSION_CODE={code}\n")
+          print(f"Upstream {tag}: versionName={version}, versionCode={code}, source={source}")
+          PY_VERSION
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -493,23 +538,13 @@ jobs:
       # for both plugin classpath and project dependencies; keep Google Maven and Plugin Portal unchanged.
       - name: Gradle test + assemble + lint
         run: >-
-          ./gradlew --no-daemon -Pfluxdown.abis=arm64-v8a -Pfluxdown.ciMavenCentralMirror=true
+          ./gradlew --no-daemon -Pfluxdown.abis=arm64-v8a -Pfluxdown.ciMavenCentralMirror=true -Pfluxdown.version="$FLUXDOWN_APP_VERSION"
           :core:testDebugUnitTest :fluxui:testDebugUnitTest :bridge:testDebugUnitTest
           :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
 
-      - name: Upload Android debug APKs
-        uses: actions/upload-artifact@v6
-        with:
-          name: android-debug-${{ github.sha }}
-          path: |
-            mobile/Android/app/build/outputs/apk/debug/*.apk
-            mobile/Android/app/build/outputs/apk/androidTest/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
-
       - name: Build Android Release and run release lint
         run: >-
-          ./gradlew --no-daemon -Pfluxdown.abis=arm64-v8a -Pfluxdown.ciMavenCentralMirror=true
+          ./gradlew --no-daemon -Pfluxdown.abis=arm64-v8a -Pfluxdown.ciMavenCentralMirror=true -Pfluxdown.version="$FLUXDOWN_APP_VERSION"
           :app:assembleRelease :app:lintRelease
 
       - name: Prepare unsigned and CI-test-signed Release APKs
@@ -532,6 +567,57 @@ jobs:
             '*-unsigned.apk requires your own signing key before installation.' \
             '*-ci-signed.apk is installable and uses this CI run debug certificate, not an official release key.' \
             'CI certificates can change across runs and cannot update official installations.' > "$out/README.txt"
+
+      - name: Verify Android APK versions
+        run: |
+          python3 - <<'PY_APK'
+          import hashlib
+          import json
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          evidence_path = Path("app/build/outputs/ci-version.json")
+          evidence = json.loads(evidence_path.read_text())
+          tools = Path(os.environ["ANDROID_HOME"]) / "build-tools"
+          latest = max(tools.iterdir(), key=lambda p: tuple(int(x) for x in re.findall(r"\d+", p.name)))
+          aapt = latest / "aapt2"
+          apks = [
+              Path("app/build/outputs/apk/debug/app-debug.apk"),
+              Path("app/build/outputs/ci-release/FluxDown-android-arm64-release-unsigned.apk"),
+              Path("app/build/outputs/ci-release/FluxDown-android-arm64-release-ci-signed.apk"),
+          ]
+          evidence["apks"] = []
+          for apk in apks:
+              badging = subprocess.check_output([str(aapt), "dump", "badging", str(apk)], text=True)
+              match = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", badging, re.MULTILINE)
+              if match is None:
+                  raise SystemExit(f"Cannot read package/version metadata from {apk}")
+              package, code, version = match.groups()
+              if package != "com.fluxdown.app" or int(code) != evidence["versionCode"] or version != evidence["versionName"]:
+                  raise SystemExit(f"APK version mismatch: {apk}: {match.group(0)}")
+              with apk.open("rb") as content:
+                  digest = hashlib.file_digest(content, "sha256").hexdigest()
+              evidence["apks"].append({"name": apk.name, "versionName": version, "versionCode": int(code), "sha256": digest})
+              print(f"Verified {apk.name}: versionName={version}, versionCode={code}")
+          report = json.dumps(evidence, indent=2) + "\n"
+          evidence_path.write_text(report)
+          Path("app/build/outputs/ci-release/ci-version.json").write_text(report)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write(f"Android APKs: **{evidence['versionName']}** (versionCode **{evidence['versionCode']}**), aligned with [{evidence['tag']}]({evidence['releaseUrl']}).\n")
+          PY_APK
+
+      - name: Upload Android debug APKs
+        uses: actions/upload-artifact@v6
+        with:
+          name: android-debug-${{ github.sha }}
+          path: |
+            mobile/Android/app/build/outputs/ci-version.json
+            mobile/Android/app/build/outputs/apk/debug/*.apk
+            mobile/Android/app/build/outputs/apk/androidTest/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload Android Release APKs
         uses: actions/upload-artifact@v6

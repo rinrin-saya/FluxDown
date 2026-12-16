@@ -4166,7 +4166,7 @@
   "mobileNotifTestFailed": "无法发送测试通知",
   "mobileNotifActions": "“打开”与“分享”按钮",
   "mobileNotifActionsDesc": "在完成通知上附加“打开”和“分享”按钮；存放在本机的文件才提供“分享”。",
-  "mobileNotifActionsDescAndroid": "在下载进度和完成通知上附加“打开”和“分享”按钮。下载中打开任务详情、分享来源链接；下载完成后可打开、分享本机文件。",
+  "mobileNotifActionsDescAndroid": "仅在本机文件的下载完成通知上附加“打开”和“分享”按钮，下载中不显示操作按钮。",
   "mobileNotifOnFailure": "失败通知",
   "mobileNotifOnFailureDesc": "下载失败时通知我。",
   "mobileNotifSelection": "选择请求",

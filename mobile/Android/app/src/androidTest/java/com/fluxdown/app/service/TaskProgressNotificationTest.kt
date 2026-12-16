@@ -8,6 +8,7 @@ import android.test.AndroidTestCase
 import androidx.core.app.NotificationCompat
 import com.fluxdown.app.HomeActivity
 import com.fluxdown.app.R
+import com.fluxdown.app.data.DeviceSettings
 import com.fluxdown.app.i18n.str
 import com.fluxdown.core.format.Format
 import com.fluxdown.core.model.HlsFragmentProgress
@@ -30,12 +31,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         )))
         assertNotNull(notification.contentIntent)
         assertNotNull(notification.deleteIntent)
-        assertEquals(2, notification.actions.size)
-        assertEquals(context.str(R.string.mobileNotifActionOpen), notification.actions[0].title.toString())
-        assertEquals(context.str(R.string.mobileNotifActionShare), notification.actions[1].title.toString())
-        assertNotNull(notification.actions[0].actionIntent)
-        assertNotNull(notification.actions[1].actionIntent)
-        assertFalse(notification.actions[0].actionIntent == notification.actions[1].actionIntent)
+        assertEquals(0, NotificationCompat.getActionCount(notification))
         assertEquals(rankAtMs, notification.`when`)
         assertEquals(rankAtMs, build(transfer.copy(downloadedBytes = 75)).`when`)
         assertFalse(NotificationCompat.getShowWhen(notification))
@@ -85,13 +81,28 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertTrue(NotificationCompat.getContentTitle(notification).toString().isNotEmpty())
     }
 
-    fun testActionsCanBeDisabledWithoutLosingProgress() {
-        val notification = build(transfer(), withActions = false)
-        assertEquals(0, NotificationCompat.getActionCount(notification))
-        assertEquals("25%", notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
+    fun testInProgressCardsHaveNoActionsEvenWhenCompletionActionsAreEnabled() {
+        val settings = DeviceSettings.of(context)
+        val previous = settings.notifyActions
+        try {
+            settings.updateNotifyActions(true)
+            for (transfer in listOf(
+                transfer(),
+                transfer().copy(totalBytes = 0),
+                transfer().copy(hlsFragments = HlsFragmentProgress(50, 100)),
+                transfer().copy(status = TaskStatus.Preparing),
+            )) {
+                val notification = build(transfer)
+                assertEquals(0, NotificationCompat.getActionCount(notification))
+                assertNotNull(notification.contentIntent)
+                assertNotNull(notification.deleteIntent)
+            }
+        } finally {
+            settings.updateNotifyActions(previous)
+        }
     }
 
-    private fun build(transfer: Transfer, withActions: Boolean = true): Notification {
+    private fun build(transfer: Transfer): Notification {
         val open = PendingIntent.getActivity(
             context, 9042, Intent(context, HomeActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
@@ -99,15 +110,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
             context, 9042, Intent("com.fluxdown.app.test.DISMISS").setPackage(context.packageName),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        val openFile = PendingIntent.getActivity(
-            context, 9042, Intent(context, HomeActivity::class.java).setAction(NotificationIntents.ACTION_OPEN_FILE),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
-        val share = PendingIntent.getActivity(
-            context, 9042, Intent(context, HomeActivity::class.java).setAction(NotificationIntents.ACTION_SHARE),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
-        return buildTaskProgressNotification(context, transfer, rankAtMs, open, dismiss, openFile, share, withActions)
+        return buildTaskProgressNotification(context, transfer, rankAtMs, open, dismiss)
     }
 
     private fun transfer() = Transfer("test-live-update", "archive.zip", 25, 100, 5, TaskStatus.Downloading)
