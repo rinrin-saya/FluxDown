@@ -40,13 +40,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertNotNull(notification.contentIntent)
         assertNotNull(notification.deleteIntent)
         assertEquals(0, NotificationCompat.getActionCount(notification))
-        assertEquals(R.drawable.ic_stat_app, notification.smallIcon.resId)
-        assertNull(notification.getLargeIcon())
-        val appIcon = androidx.core.os.BundleCompat.getParcelable(
-            notification.extras, "miui.appIcon", android.graphics.drawable.Icon::class.java,
-        )
-        assertNotNull(appIcon)
-        assertEquals(R.mipmap.ic_launcher, checkNotNull(appIcon).resId)
+        assertDownloadIcon(notification)
         assertEquals(rankAtMs, notification.`when`)
         assertEquals(rankAtMs, build(transfer.copy(downloadedBytes = 75)).`when`)
         assertFalse(NotificationCompat.getShowWhen(notification))
@@ -289,14 +283,25 @@ class TaskProgressNotificationTest : AndroidTestCase() {
             taskId = task?.taskId ?: "completed-progress", task = task, code = 9045, withActions = withActions,
         )
 
-    private fun assertCompleted(notification: Notification) {
-        assertEquals(R.drawable.ic_stat_app, notification.smallIcon.resId)
+    private fun assertDownloadIcon(notification: Notification) {
+        val hyperOs = Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) ||
+            listOf("xiaomi", "redmi", "poco").any { Build.BRAND.equals(it, ignoreCase = true) }
+        val expectedSmallIcon = if (hyperOs) R.mipmap.ic_launcher else R.drawable.ic_stat_app
+        assertEquals(expectedSmallIcon, notification.smallIcon.resId)
+        assertEquals(context.packageName, notification.smallIcon.resPackage)
         assertNull(notification.getLargeIcon())
         val appIcon = androidx.core.os.BundleCompat.getParcelable(
             notification.extras, "miui.appIcon", android.graphics.drawable.Icon::class.java,
         )
         assertNotNull(appIcon)
         assertEquals(R.mipmap.ic_launcher, checkNotNull(appIcon).resId)
+        assertEquals(context.packageName, appIcon.resPackage)
+        assertTrue(notification.extras.containsKey("miui.isGrayscaleIcon"))
+        assertFalse(notification.extras.getBoolean("miui.isGrayscaleIcon"))
+    }
+
+    private fun assertCompleted(notification: Notification) {
+        assertDownloadIcon(notification)
         assertNotNull(notification.contentIntent)
         assertEquals(Build.VERSION.SDK_INT >= 36, NotificationCompat.getOngoing(notification))
         assertEquals(Build.VERSION.SDK_INT >= 36, NotificationCompat.isRequestPromotedOngoing(notification))

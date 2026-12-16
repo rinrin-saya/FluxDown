@@ -2,6 +2,7 @@ package com.fluxdown.app.service
 
 import android.content.Context
 import android.graphics.drawable.Icon
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.fluxdown.app.R
 
@@ -22,11 +23,14 @@ internal fun applyDownloadProgressStyle(builder: NotificationCompat.Builder, fra
         .setStyle(style)
 }
 
-/** HyperOS reads the leading app icon from extras; largeIcon occupies the trailing slot. */
+/** HyperOS Live Updates also read smallIcon for the card and chip; largeIcon occupies the trailing slot. */
 internal fun applyDownloadNotificationIcon(builder: NotificationCompat.Builder, context: Context) {
-    builder.setSmallIcon(R.drawable.ic_stat_app)
+    val hyperOs = Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) ||
+        listOf("xiaomi", "redmi", "poco").any { Build.BRAND.equals(it, ignoreCase = true) }
+    builder.setSmallIcon(if (hyperOs) R.mipmap.ic_launcher else R.drawable.ic_stat_app)
         .setLargeIcon(null as Icon?)
         .addExtras(android.os.Bundle().apply {
             putParcelable("miui.appIcon", Icon.createWithResource(context, R.mipmap.ic_launcher))
+            putBoolean("miui.isGrayscaleIcon", false)
         })
 }
