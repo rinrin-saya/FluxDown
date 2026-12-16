@@ -58,7 +58,7 @@ class CompletedNotificationActivity : Activity() {
             val request = Intent(context, CompletedNotificationActivity::class.java)
                 .setAction(action).setData(identity)
                 .putExtra(EXTRA_TARGET, target)
-                .setClipData(target.clipData ?: target.data?.let { android.content.ClipData.newRawUri(null, it) })
+                .apply { clipData = target.clipData ?: target.data?.let { android.content.ClipData.newRawUri(null, it) } }
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 .putExtra(NotificationIntents.EXTRA_COMPLETED_TAG, tag)
                 .putExtra(NotificationIntents.EXTRA_COMPLETED_ID, id)
