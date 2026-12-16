@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -310,16 +311,10 @@ object DownloadNotifier {
             NotificationEvent.Kind.Completed -> {
                 // 前台时已由应用内提示告知（announceInApp），不重复打扰
                 if (foreground) return
-                val builder = NotificationCompat.Builder(context, CHANNEL_COMPLETED)
-                    .setSmallIcon(R.drawable.ic_stat_download)
-                    .setColor(NotificationTint)
-                    .setContentTitle(context.str(R.string.downloadCompleted))
-                    .setContentText(event.fileName)
-                    .setContentIntent(contentIntent)
-                    .setAutoCancel(true)
-                    .setCategory(NotificationCompat.CATEGORY_STATUS)
-                if (withActions) addFileActions(builder, context, hostId, state, event.taskId, code)
-                builder.build()
+                buildCompletedNotification(
+                    context, context.str(R.string.downloadCompleted), event.fileName, hostId,
+                    event.taskId, state.task(event.taskId), code, withActions,
+                )
             }
             NotificationEvent.Kind.Failed -> {
                 val reason = context.localizedTaskError(event.errorMessage.trim())
@@ -348,15 +343,21 @@ object DownloadNotifier {
         val body = item.names.joinToString(", ") + tail
         val title = context.str(if (completed) R.string.mobileNotifCompletedSummary else R.string.mobileNotifFailedSummary, "n" to item.count)
         val stamp = System.currentTimeMillis()
-        val builder = NotificationCompat.Builder(context, if (completed) CHANNEL_COMPLETED else CHANNEL_FAILED)
-            .setSmallIcon(R.drawable.ic_stat_download)
-            .setColor(NotificationTint)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setContentIntent(NotificationIntents.pending(context, hostId, taskId = "", code = "summary.${item.kind}.$hostId".hashCode()))
-            .setAutoCancel(true)
-        if (!completed) builder.setPriority(NotificationCompat.PRIORITY_HIGH)
-        notify(context, "${if (completed) "done" else "fail"}.$hostId.summary.$stamp", builder.build())
+        val code = "summary.${item.kind}.$hostId".hashCode()
+        val notification = if (completed) {
+            buildCompletedNotification(context, title, body, hostId, taskId = "", task = null, code = code, withActions = false)
+        } else {
+            NotificationCompat.Builder(context, CHANNEL_FAILED)
+                .setSmallIcon(R.drawable.ic_stat_download)
+                .setColor(NotificationTint)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setContentIntent(NotificationIntents.pending(context, hostId, taskId = "", code = code))
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .build()
+        }
+        notify(context, "${if (completed) "done" else "fail"}.$hostId.summary.$stamp", notification)
     }
 
     private fun postSelection(context: Context, request: SelectionRequest, task: Task?, hostId: String) {
@@ -386,12 +387,38 @@ object DownloadNotifier {
      * 完成通知的「打开」「分享」：任务属于本机主机且是普通文件时才提供（目录 / 远端文件无法打开或分享）；
      * 文件不在 FileProvider 声明的根目录内时同样不提供。
      */
-    private fun addFileActions(builder: NotificationCompat.Builder, context: Context, hostId: String, state: HostState, taskId: String, code: Int) {
-        val task = state.task(taskId) ?: return
+    private fun addFileActions(builder: NotificationCompat.Builder, context: Context, hostId: String, task: Task, code: Int) {
         val intents = completedDownloadFileIntents(context, hostId, task) ?: return
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         builder.addAction(0, context.str(R.string.mobileNotifActionOpen), PendingIntent.getActivity(context, code + 1, intents.open, flags))
         builder.addAction(0, context.str(R.string.mobileNotifActionShare), PendingIntent.getActivity(context, code + 2, intents.share, flags))
+    }
+
+    /** The final card keeps the Live Update progress template, but completion ends ongoing promotion. */
+    internal fun buildCompletedNotification(
+        context: Context,
+        title: String,
+        body: String,
+        hostId: String,
+        taskId: String,
+        task: Task?,
+        code: Int,
+        withActions: Boolean,
+    ): android.app.Notification {
+        val builder = NotificationCompat.Builder(context, CHANNEL_COMPLETED)
+            .setSmallIcon(R.drawable.ic_stat_app)
+            .setColor(NotificationTint)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setContentIntent(NotificationIntents.pending(context, hostId, taskId, code))
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+        if (Build.VERSION.SDK_INT >= 36) {
+            builder.setProgress(PROGRESS_MAX, PROGRESS_MAX, false).setSubText("100%")
+            applyDownloadProgressStyle(builder, fraction = 1f, ongoing = false)
+        }
+        if (withActions && task != null) addFileActions(builder, context, hostId, task, code)
+        return builder.build()
     }
 
     // ── 底层 ────────────────────────────────────────────────────────────────

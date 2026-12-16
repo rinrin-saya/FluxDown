@@ -404,22 +404,12 @@ internal fun buildTaskProgressNotification(
     dismiss: PendingIntent,
 ): android.app.Notification {
     val builder = progressBuilder(context, TASK_PROGRESS_CHANNEL, rankAtMs)
+        .setSmallIcon(R.drawable.ic_stat_app)
         .setContentIntent(open)
         .setDeleteIntent(dismiss)
     showTransfer(context, builder, transfer)
     if (Build.VERSION.SDK_INT >= 36 && transfer.status == TaskStatus.Downloading) {
-        val fraction = transfer.fraction
-        val style = NotificationCompat.ProgressStyle()
-        if (fraction == null) {
-            style.setProgressIndeterminate(true)
-        } else {
-            style.addProgressSegment(NotificationCompat.ProgressStyle.Segment(PROGRESS_MAX).setColor(NotificationTint))
-                .setProgress((fraction * PROGRESS_MAX).toInt())
-            builder.setShortCriticalText(percentLabel(fraction))
-        }
-        builder.setOngoing(true)
-            .setRequestPromotedOngoing(true)
-            .setStyle(style)
+        applyDownloadProgressStyle(builder, transfer.fraction, ongoing = true)
     }
     return builder.build()
 }
@@ -514,8 +504,6 @@ private const val SEP = " · "
 
 /** 多任务通知展开后最多列出的任务行数。 */
 private const val DETAIL_LINES = 5
-
-private const val PROGRESS_MAX = 1000
 
 /** 进度条 + 页眉百分比；无可用比例则显示不确定态（不显示百分比）。 */
 private fun applyProgress(builder: NotificationCompat.Builder, fraction: Float?) {
