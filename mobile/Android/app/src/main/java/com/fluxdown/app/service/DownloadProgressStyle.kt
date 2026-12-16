@@ -1,6 +1,9 @@
 package com.fluxdown.app.service
 
+import android.content.Context
+import android.graphics.drawable.Icon
 import androidx.core.app.NotificationCompat
+import com.fluxdown.app.R
 
 internal const val PROGRESS_MAX = 1000
 
@@ -17,4 +20,10 @@ internal fun applyDownloadProgressStyle(builder: NotificationCompat.Builder, fra
         .setRequestPromotedOngoing(ongoing)
         .setShortCriticalText(if (ongoing && fraction != null) "${(fraction * 100).toInt()}%" else null)
         .setStyle(style)
+}
+
+/** Keep the full-color launcher artwork separate from the monochrome status-bar icon. */
+internal fun applyDownloadNotificationIcon(builder: NotificationCompat.Builder, context: Context) {
+    builder.setSmallIcon(R.drawable.ic_stat_app)
+        .setLargeIcon(Icon.createWithResource(context, R.mipmap.ic_launcher))
 }

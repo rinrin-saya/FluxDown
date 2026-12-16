@@ -40,7 +40,9 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertNotNull(notification.contentIntent)
         assertNotNull(notification.deleteIntent)
         assertEquals(0, NotificationCompat.getActionCount(notification))
-        assertEquals(R.mipmap.ic_launcher, notification.smallIcon.resId)
+        assertEquals(R.drawable.ic_stat_app, notification.smallIcon.resId)
+        assertNotNull(notification.getLargeIcon())
+        assertEquals(R.mipmap.ic_launcher, notification.getLargeIcon().resId)
         assertEquals(rankAtMs, notification.`when`)
         assertEquals(rankAtMs, build(transfer.copy(downloadedBytes = 75)).`when`)
         assertFalse(NotificationCompat.getShowWhen(notification))
@@ -257,6 +259,26 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         }
     }
 
+    fun testExternalReaderKeepsUriGrantsAndRemainsInTheCallersTask() {
+        val uri = Uri.parse("content://" + context.packageName + ".files/test/installer.apk")
+        val original = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .apply { clipData = android.content.ClipData.newRawUri("installer.apk", uri) }
+        val direct = completedTargetForResult(original)
+        assertEquals(0, direct.flags and Intent.FLAG_ACTIVITY_NEW_TASK)
+        assertTrue(direct.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        assertEquals(uri, direct.data)
+        assertEquals(uri, direct.clipData?.getItemAt(0)?.uri)
+        assertTrue(original.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+        val chooser = Intent.createChooser(original, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val forwarded = completedTargetForResult(chooser)
+        val nested = checkNotNull(androidx.core.content.IntentCompat.getParcelableExtra(forwarded, Intent.EXTRA_INTENT, Intent::class.java))
+        assertEquals(0, forwarded.flags and Intent.FLAG_ACTIVITY_NEW_TASK)
+        assertEquals(0, nested.flags and Intent.FLAG_ACTIVITY_NEW_TASK)
+        assertTrue(nested.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        assertEquals(uri, nested.data)
+    }
+
     private fun completed(task: Task? = null, withActions: Boolean = false): Notification =
         DownloadNotifier.buildCompletedNotification(
             context, context.str(R.string.downloadCompleted), "archive.zip", HostRef.Local.ID,
@@ -264,7 +286,9 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         )
 
     private fun assertCompleted(notification: Notification) {
-        assertEquals(R.mipmap.ic_launcher, notification.smallIcon.resId)
+        assertEquals(R.drawable.ic_stat_app, notification.smallIcon.resId)
+        assertNotNull(notification.getLargeIcon())
+        assertEquals(R.mipmap.ic_launcher, notification.getLargeIcon().resId)
         assertNotNull(notification.contentIntent)
         assertEquals(Build.VERSION.SDK_INT >= 36, NotificationCompat.getOngoing(notification))
         assertEquals(Build.VERSION.SDK_INT >= 36, NotificationCompat.isRequestPromotedOngoing(notification))

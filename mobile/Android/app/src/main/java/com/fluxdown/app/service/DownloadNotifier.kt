@@ -436,7 +436,7 @@ object DownloadNotifier {
         val existing = context.getSystemService(android.app.NotificationManager::class.java)?.activeNotifications
             ?.firstOrNull { it.id == postedId && it.tag == postedTag }
         val builder = NotificationCompat.Builder(context, if (local) TASK_PROGRESS_CHANNEL else CHANNEL_COMPLETED)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .apply { applyDownloadNotificationIcon(this, context) }
             .setWhen(existing?.notification?.`when` ?: System.currentTimeMillis())
             .setShowWhen(false)
             .setOnlyAlertOnce(true)

@@ -94,7 +94,7 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:taskAffinity=""
-            android:theme="@android:style/Theme.NoDisplay" />
+            android:theme="@style/Theme.FluxDown.NotificationAction" />
 
         <!-- 外部下载唤起（同 Flutter 版同名组件）：透明窗口 + 独立任务，在来源应用上方只弹「新建下载」，
              关闭后回到来源应用。 -->

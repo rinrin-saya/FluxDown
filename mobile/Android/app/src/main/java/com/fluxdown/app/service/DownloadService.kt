@@ -413,7 +413,7 @@ internal fun buildTaskProgressNotification(
     dismiss: PendingIntent,
 ): android.app.Notification {
     val builder = progressBuilder(context, TASK_PROGRESS_CHANNEL, rankAtMs)
-        .setSmallIcon(R.mipmap.ic_launcher)
+        .apply { applyDownloadNotificationIcon(this, context) }
         .setContentIntent(open)
         .setDeleteIntent(dismiss)
     showTransfer(context, builder, transfer)
