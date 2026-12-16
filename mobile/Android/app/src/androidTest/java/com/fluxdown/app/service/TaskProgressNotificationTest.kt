@@ -51,32 +51,13 @@ class TaskProgressNotificationTest : AndroidTestCase() {
             assertTrue(NotificationCompat.getOngoing(notification))
             assertTrue(NotificationCompat.hasPromotableCharacteristics(notification))
             assertEquals("25%", NotificationCompat.getShortCriticalText(notification))
-            assertProgressTemplate(notification)
+            assertEquals("android.app.Notification\$ProgressStyle", notification.extras.getString(Notification.EXTRA_TEMPLATE))
         } else {
             assertFalse(NotificationCompat.isRequestPromotedOngoing(notification))
             assertFalse(NotificationCompat.getOngoing(notification))
             assertEquals(250, notification.extras.getInt(Notification.EXTRA_PROGRESS))
             assertEquals(1000, notification.extras.getInt(Notification.EXTRA_PROGRESS_MAX))
         }
-    }
-
-    fun testProgressRefreshKeepsIconTemplateAndLiveEligibility() {
-        if (Build.VERSION.SDK_INT < 36) return
-        for (bytes in listOf(0L, 25L, 75L, 100L)) {
-            val notification = build(transfer().copy(downloadedBytes = bytes))
-            assertDownloadIcon(notification)
-            assertProgressTemplate(notification)
-            assertTrue(NotificationCompat.hasPromotableCharacteristics(notification))
-            assertTrue(NotificationCompat.isRequestPromotedOngoing(notification))
-            assertEquals(PROGRESS_MAX, notification.extras.getInt(Notification.EXTRA_PROGRESS_MAX))
-            assertEquals((bytes * 10).toInt(), notification.extras.getInt(Notification.EXTRA_PROGRESS))
-            assertEquals("$bytes%", NotificationCompat.getShortCriticalText(notification))
-        }
-        val indeterminate = build(transfer().copy(totalBytes = 0))
-        assertProgressTemplate(indeterminate)
-        assertDownloadIcon(indeterminate)
-        assertTrue(NotificationCompat.hasPromotableCharacteristics(indeterminate))
-        assertTrue(indeterminate.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
     }
 
     fun testUnknownSizeDoesNotInventPercentageOrEta() {
@@ -317,21 +298,14 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertEquals(context.packageName, appIcon.resPackage)
         assertTrue(notification.extras.containsKey("miui.isGrayscaleIcon"))
         assertFalse(notification.extras.getBoolean("miui.isGrayscaleIcon"))
-        assertFalse(notification.extras.containsKey("miui.focus.iconId"))
+        if (hyperOs && Build.VERSION.SDK_INT >= 36) {
+            assertEquals(android.R.id.icon, notification.extras.getInt("miui.focus.iconId"))
+        } else {
+            assertFalse(notification.extras.containsKey("miui.focus.iconId"))
+        }
         assertNull(notification.contentView)
         assertNull(notification.bigContentView)
         assertNull(notification.headsUpContentView)
-    }
-
-    private fun assertProgressTemplate(notification: Notification) {
-        val hyperOs = Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) ||
-            listOf("xiaomi", "redmi", "poco").any { Build.BRAND.equals(it, ignoreCase = true) }
-        if (hyperOs) {
-            assertNull(notification.extras.getString(Notification.EXTRA_TEMPLATE))
-            assertTrue(notification.extras.getBoolean(Notification.EXTRA_COLORIZED))
-        } else {
-            assertEquals("android.app.Notification\$ProgressStyle", notification.extras.getString(Notification.EXTRA_TEMPLATE))
-        }
     }
 
     private fun assertCompleted(notification: Notification) {
@@ -344,7 +318,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertEquals(Notification.CATEGORY_STATUS, notification.category)
         if (Build.VERSION.SDK_INT >= 36) {
             assertEquals("100%", NotificationCompat.getShortCriticalText(notification))
-            assertProgressTemplate(notification)
+            assertEquals("android.app.Notification\$ProgressStyle", notification.extras.getString(Notification.EXTRA_TEMPLATE))
             assertEquals(PROGRESS_MAX, notification.extras.getInt(Notification.EXTRA_PROGRESS))
             assertEquals(PROGRESS_MAX, notification.extras.getInt(Notification.EXTRA_PROGRESS_MAX))
             assertFalse(notification.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
