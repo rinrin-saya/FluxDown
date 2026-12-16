@@ -66,16 +66,19 @@ object NotificationIntents {
     internal const val ACTION_SHARE = "com.fluxdown.app.action.SHARE_NOTIFICATION_TASK"
     const val EXTRA_TASK = "fluxdown.task"
     const val EXTRA_HOST = "fluxdown.host"
+    internal const val EXTRA_COMPLETED_TAG = "fluxdown.completedNotificationTag"
 
     /** 打开 [hostId] 的下载页；[taskId] 非空时再推入该任务详情。[identity] 区分共用 [code] 的通知。 */
     fun pending(
         context: Context, hostId: String, taskId: String, code: Int, identity: Uri? = null, action: String = ACTION_OPEN,
+        completedTag: String? = null,
     ): PendingIntent {
         val intent = Intent(context, HomeActivity::class.java)
             .setAction(action)
             .setData(identity)
             .putExtra(EXTRA_HOST, hostId)
             .putExtra(EXTRA_TASK, taskId)
+            .putExtra(EXTRA_COMPLETED_TAG, completedTag)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         return PendingIntent.getActivity(context, code, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
@@ -88,6 +91,7 @@ object NotificationIntents {
     /** Resolves one notification tap; cancellation leaves the Activity's pending request unconsumed. */
     suspend fun handle(container: AppContainer, nav: AppNavigator, intent: Intent, activity: ComponentActivity) {
         if (!accepts(intent)) return
+        DownloadNotifier.dismissCompletedNotification(activity, intent)
         val action = intent.action
         val hostId = intent.getStringExtra(EXTRA_HOST).orEmpty()
         container.hostSelection.prioritizeNotification(hostId)
@@ -344,8 +348,9 @@ object DownloadNotifier {
         val title = context.str(if (completed) R.string.mobileNotifCompletedSummary else R.string.mobileNotifFailedSummary, "n" to item.count)
         val stamp = System.currentTimeMillis()
         val code = "summary.${item.kind}.$hostId".hashCode()
+        val tag = "${if (completed) "done" else "fail"}.$hostId.summary.$stamp"
         val notification = if (completed) {
-            buildCompletedNotification(context, title, body, hostId, taskId = "", task = null, code = code, withActions = false)
+            buildCompletedNotification(context, title, body, hostId, taskId = "", task = null, code = code, withActions = false, notificationTag = tag)
         } else {
             NotificationCompat.Builder(context, CHANNEL_FAILED)
                 .setSmallIcon(R.drawable.ic_stat_download)
@@ -357,7 +362,7 @@ object DownloadNotifier {
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .build()
         }
-        notify(context, "${if (completed) "done" else "fail"}.$hostId.summary.$stamp", notification)
+        notify(context, tag, notification)
     }
 
     private fun postSelection(context: Context, request: SelectionRequest, task: Task?, hostId: String) {
@@ -387,14 +392,20 @@ object DownloadNotifier {
      * 完成通知的「打开」「分享」：任务属于本机主机且是普通文件时才提供（目录 / 远端文件无法打开或分享）；
      * 文件不在 FileProvider 声明的根目录内时同样不提供。
      */
-    private fun addFileActions(builder: NotificationCompat.Builder, context: Context, hostId: String, task: Task, code: Int) {
-        val intents = completedDownloadFileIntents(context, hostId, task) ?: return
-        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        builder.addAction(0, context.str(R.string.mobileNotifActionOpen), PendingIntent.getActivity(context, code + 1, intents.open, flags))
-        builder.addAction(0, context.str(R.string.mobileNotifActionShare), PendingIntent.getActivity(context, code + 2, intents.share, flags))
+    private fun addFileActions(
+        builder: NotificationCompat.Builder, context: Context, hostId: String, task: Task,
+        code: Int, identity: Uri, notificationTag: String,
+    ) {
+        if (completedDownloadFileIntents(context, hostId, task) == null) return
+        builder.addAction(0, context.str(R.string.mobileNotifActionOpen), NotificationIntents.pending(
+            context, hostId, task.taskId, code, identity, NotificationIntents.ACTION_OPEN_FILE, notificationTag,
+        ))
+        builder.addAction(0, context.str(R.string.mobileNotifActionShare), NotificationIntents.pending(
+            context, hostId, task.taskId, code, identity, NotificationIntents.ACTION_SHARE, notificationTag,
+        ))
     }
 
-    /** The final card keeps the Live Update progress template, but completion ends ongoing promotion. */
+    /** The completed card remains eligible for promotion until the user taps or dismisses it. */
     internal fun buildCompletedNotification(
         context: Context,
         title: String,
@@ -404,21 +415,31 @@ object DownloadNotifier {
         task: Task?,
         code: Int,
         withActions: Boolean,
+        notificationTag: String = "done.$hostId.$taskId",
     ): android.app.Notification {
+        // Include the posted tag in PendingIntent identity, including distinct completion batches.
+        val identity = Uri.Builder().scheme("fluxdown").authority("completed-notification").appendPath(notificationTag).build()
         val builder = NotificationCompat.Builder(context, CHANNEL_COMPLETED)
             .setSmallIcon(R.drawable.ic_stat_app)
             .setColor(NotificationTint)
             .setContentTitle(title)
             .setContentText(body)
-            .setContentIntent(NotificationIntents.pending(context, hostId, taskId, code))
+            .setContentIntent(NotificationIntents.pending(context, hostId, taskId, code, identity, completedTag = notificationTag))
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
         if (Build.VERSION.SDK_INT >= 36) {
             builder.setProgress(PROGRESS_MAX, PROGRESS_MAX, false).setSubText("100%")
-            applyDownloadProgressStyle(builder, fraction = 1f, ongoing = false)
+            applyDownloadProgressStyle(builder, fraction = 1f, ongoing = true)
         }
-        if (withActions && task != null) addFileActions(builder, context, hostId, task, code)
+        if (withActions && task != null) addFileActions(builder, context, hostId, task, code, identity, notificationTag)
         return builder.build()
+    }
+
+    /** Action buttons do not auto-cancel ongoing notifications; remove only the card that was tapped. */
+    internal fun dismissCompletedNotification(context: Context, intent: Intent) {
+        if (!NotificationIntents.accepts(intent)) return
+        val tag = intent.getStringExtra(NotificationIntents.EXTRA_COMPLETED_TAG) ?: return
+        cancel(context, tag)
     }
 
     // ── 底层 ────────────────────────────────────────────────────────────────

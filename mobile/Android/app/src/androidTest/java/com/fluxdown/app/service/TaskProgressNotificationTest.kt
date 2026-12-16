@@ -1,9 +1,14 @@
 package com.fluxdown.app.service
 
+import android.annotation.SuppressLint
 import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.test.AndroidTestCase
 import androidx.core.app.NotificationCompat
 import com.fluxdown.app.HomeActivity
@@ -106,7 +111,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         }
     }
 
-    fun testCompletedCardUsesFullProgressAndEndsLivePromotion() {
+    fun testCompletedCardKeepsFullProgressAndRequestsLivePromotion() {
         val notification = completed()
         assertEquals(context.str(R.string.downloadCompleted), NotificationCompat.getContentTitle(notification).toString())
         assertEquals("archive.zip", NotificationCompat.getContentText(notification).toString())
@@ -146,6 +151,79 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         }
     }
 
+    fun testCompletedButtonsAndContentUseTheNotificationActionHandler() {
+        val file = File.createTempFile("completed-actions-", ".zip", context.filesDir)
+        val task = Task(
+            taskId = "任务 / one", url = "https://example.com/archive.zip", originUrl = "",
+            fileName = file.name, saveDir = file.parent.orEmpty(), status = TaskStatus.Completed,
+            downloadedBytes = 1, totalBytes = 1,
+        )
+        val tag = "done.local.任务 / one"
+        val identity = Uri.Builder().scheme("fluxdown").authority("completed-notification").appendPath(tag).build()
+        try {
+            val card = DownloadNotifier.buildCompletedNotification(
+                context, context.str(R.string.downloadCompleted), file.name, HostRef.Local.ID,
+                task.taskId, task, 9045, withActions = true, notificationTag = tag,
+            )
+            val actual = listOf(card.contentIntent, card.actions[0].actionIntent, card.actions[1].actionIntent)
+            for (index in actual.indices) {
+                val action = listOf(NotificationIntents.ACTION_OPEN, NotificationIntents.ACTION_OPEN_FILE, NotificationIntents.ACTION_SHARE)[index]
+                val expected = PendingIntent.getActivity(
+                    context, 9045, Intent(context, HomeActivity::class.java).setAction(action).setData(identity),
+                    PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+                )
+                assertNotNull(expected)
+                assertEquals(expected, actual[index])
+            }
+            val batches = listOf("done.local.summary.1", "done.local.summary.2").map { batchTag ->
+                DownloadNotifier.buildCompletedNotification(
+                    context, "Completed", "one.zip, two.zip, three.zip", HostRef.Local.ID,
+                    "", null, 9045, withActions = false, notificationTag = batchTag,
+                )
+            }
+            assertFalse(batches[0].contentIntent == batches[1].contentIntent)
+            batches.forEach { it.contentIntent.cancel() }
+            actual.forEach { it.cancel() }
+        } finally {
+            assertTrue(file.delete())
+        }
+    }
+
+    /** Requires POST_NOTIFICATIONS to be granted to the target app before instrumentation runs. */
+    @SuppressLint("MissingPermission")
+    fun testCompletedTapsCancelOnlyTheirOwnNotificationIncludingBatches() {
+        val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
+        assertTrue("Grant POST_NOTIFICATIONS before running this test", manager.areNotificationsEnabled())
+        manager.createNotificationChannel(NotificationChannel("fluxdown_completed", "Completed", NotificationManager.IMPORTANCE_DEFAULT))
+        val selectedTag = "done.test.summary.${System.nanoTime()}"
+        val otherTag = "done.test.other.${System.nanoTime()}"
+        fun posted(tag: String) = manager.activeNotifications.any { it.tag == tag && it.id == 2001 }
+        fun awaitPosted(tag: String, expected: Boolean) {
+            val deadline = SystemClock.elapsedRealtime() + 2_000
+            while (posted(tag) != expected && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(50)
+            assertEquals(expected, posted(tag))
+        }
+        fun card(tag: String) = DownloadNotifier.buildCompletedNotification(
+            context, "Completed", "one.zip, two.zip, three.zip", HostRef.Local.ID,
+            "", null, 9046, withActions = false, notificationTag = tag,
+        )
+        try {
+            manager.notify(otherTag, 2001, card(otherTag))
+            awaitPosted(otherTag, true)
+            for (action in listOf(NotificationIntents.ACTION_OPEN, NotificationIntents.ACTION_OPEN_FILE, NotificationIntents.ACTION_SHARE)) {
+                SystemClock.sleep(350)
+                manager.notify(selectedTag, 2001, card(selectedTag))
+                awaitPosted(selectedTag, true)
+                DownloadNotifier.dismissCompletedNotification(context, Intent(action).putExtra(NotificationIntents.EXTRA_COMPLETED_TAG, selectedTag))
+                awaitPosted(selectedTag, false)
+                assertTrue(posted(otherTag))
+            }
+        } finally {
+            manager.cancel(selectedTag, 2001)
+            manager.cancel(otherTag, 2001)
+        }
+    }
+
     private fun completed(task: Task? = null, withActions: Boolean = false): Notification =
         DownloadNotifier.buildCompletedNotification(
             context, context.str(R.string.downloadCompleted), "archive.zip", HostRef.Local.ID,
@@ -155,20 +233,21 @@ class TaskProgressNotificationTest : AndroidTestCase() {
     private fun assertCompleted(notification: Notification) {
         assertEquals(R.drawable.ic_stat_app, notification.smallIcon.resId)
         assertNotNull(notification.contentIntent)
-        assertFalse(NotificationCompat.getOngoing(notification))
-        assertFalse(NotificationCompat.isRequestPromotedOngoing(notification))
+        assertEquals(Build.VERSION.SDK_INT >= 36, NotificationCompat.getOngoing(notification))
+        assertEquals(Build.VERSION.SDK_INT >= 36, NotificationCompat.isRequestPromotedOngoing(notification))
         assertTrue(notification.flags and Notification.FLAG_AUTO_CANCEL != 0)
         assertEquals(0, notification.flags and Notification.FLAG_FOREGROUND_SERVICE)
         assertEquals(Notification.CATEGORY_STATUS, notification.category)
-        assertNull(NotificationCompat.getShortCriticalText(notification))
         if (Build.VERSION.SDK_INT >= 36) {
+            assertEquals("100%", NotificationCompat.getShortCriticalText(notification))
             assertEquals("android.app.Notification\$ProgressStyle", notification.extras.getString(Notification.EXTRA_TEMPLATE))
             assertEquals(PROGRESS_MAX, notification.extras.getInt(Notification.EXTRA_PROGRESS))
             assertEquals(PROGRESS_MAX, notification.extras.getInt(Notification.EXTRA_PROGRESS_MAX))
             assertFalse(notification.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
             assertEquals("100%", notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
-            assertFalse(NotificationCompat.hasPromotableCharacteristics(notification))
+            assertTrue(NotificationCompat.hasPromotableCharacteristics(notification))
         } else {
+            assertNull(NotificationCompat.getShortCriticalText(notification))
             assertNull(notification.extras.getString(Notification.EXTRA_TEMPLATE))
             assertNull(notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
         }
