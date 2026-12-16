@@ -13,6 +13,8 @@ internal const val EXTRA_COMPLETED_DOWNLOAD = "fluxdown.completedDownload"
 /** Opens the captured file target without creating or foregrounding HomeActivity. */
 class CompletedNotificationActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        // This invisible caller must not take system-bar focus during the handoff to the reader.
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         super.onCreate(savedInstanceState)
         DownloadNotifier.dismissCompletedNotification(this, intent)
         if (savedInstanceState != null) return
