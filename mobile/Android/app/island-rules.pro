@@ -1,4 +1,2 @@
-# The framework supplies this compileOnly API inside the scoped SystemUI process.
--dontwarn io.github.libxposed.api.**
--keep class com.fluxdown.app.service.IslandModule { *; }
+# Shizuku instantiates this service by its class name.
 -keep class com.fluxdown.app.service.IslandNetworkService { *; }

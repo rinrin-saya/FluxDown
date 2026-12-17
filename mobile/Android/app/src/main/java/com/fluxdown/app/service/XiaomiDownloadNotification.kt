@@ -52,7 +52,9 @@ internal object XiaomiDownloadNotification {
 
     fun methodReady(context: Context): Boolean = when (DeviceSettings.of(context).notificationMethod) {
         "shizuku" -> IslandAccess.shizukuReady()
-        "lsposed" -> IslandAccess.xposedReady()
+        // Selecting this mode declares that a compatible external unlock module is configured.
+        // Its activation cannot be verified through a common Android API.
+        "lsposed" -> true
         else -> false
     }
 

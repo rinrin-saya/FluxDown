@@ -193,12 +193,6 @@
         </activity-alias>
 
         <provider
-            android:name=".service.IslandStatusProvider"
-            android:authorities="${applicationId}.island-status"
-            android:exported="true"
-            tools:ignore="ExportedContentProvider" />
-
-        <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"
             android:exported="true"

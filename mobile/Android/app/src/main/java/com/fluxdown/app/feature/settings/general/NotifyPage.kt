@@ -158,7 +158,6 @@ internal fun NotifyPage() {
                             checked = device.notificationMethod == "shizuku",
                             onCheckedChange = { on ->
                                 device.updateNotificationMethod(if (on) "shizuku" else "none")
-                                IslandAccess.syncXposed(false)
                                 if (on) IslandAccess.requestShizuku { XiaomiDownloadNotification.invalidate() }
                             },
                         )
@@ -171,8 +170,6 @@ internal fun NotifyPage() {
                             checked = device.notificationMethod == "lsposed",
                             onCheckedChange = { on ->
                                 device.updateNotificationMethod(if (on) "lsposed" else "none")
-                                IslandAccess.syncXposed(on)
-                                if (on) IslandAccess.requestXposed()
                                 XiaomiDownloadNotification.invalidate()
                             },
                         )

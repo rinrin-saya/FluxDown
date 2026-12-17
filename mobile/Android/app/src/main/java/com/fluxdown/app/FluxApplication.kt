@@ -73,7 +73,7 @@ class FluxApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        com.fluxdown.app.service.IslandAccess.initialize(this)
+        com.fluxdown.app.service.IslandAccess.initialize()
         AppDiagnostics.install(this)
         DownloadServiceController.clearOrphanedTaskNotifications(this)
         container = AppContainer(this)

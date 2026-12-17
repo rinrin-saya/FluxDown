@@ -24,7 +24,7 @@ internal object DownloadNotificationDelivery {
         mutex.withLock {
             if (!stillCurrent()) return@withLock
             val method = DeviceSettings.of(context).notificationMethod
-            if (method == "lsposed" && IslandAccess.xposedReady()) {
+            if (method == "lsposed") {
                 send(notification)
                 return@withLock
             }

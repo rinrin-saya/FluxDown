@@ -6,19 +6,16 @@ import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
 import android.util.Log
-import io.github.libxposed.service.XposedService
-import io.github.libxposed.service.XposedServiceHelper
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
 
-/** Privilege adapters for our own notifications; no notification-listener or forwarding service. */
+/** Shizuku authorization and network service for FluxDown notifications. */
 internal object IslandAccess {
     private const val TAG = "FluxDownIslandAccess"
     private const val REQUEST = 8041
-    @Volatile private var xposed: XposedService? = null
     @Volatile private var network: IIslandNetwork? = null
     private var connecting: CompletableDeferred<IIslandNetwork?>? = null
     private var initialized = false
@@ -36,19 +33,9 @@ internal object IslandAccess {
         }
     }
 
-    fun initialize(context: Context) {
+    fun initialize() {
         if (initialized) return
         initialized = true
-        val app = context.applicationContext
-        XposedServiceHelper.registerListener(object : XposedServiceHelper.OnServiceListener {
-            override fun onServiceBind(service: XposedService) {
-                xposed = service
-                syncXposed(com.fluxdown.app.data.DeviceSettings.of(app).notificationMethod == "lsposed")
-            }
-            override fun onServiceDied(service: XposedService) {
-                if (xposed === service) xposed = null
-            }
-        })
         Shizuku.addBinderDeadListener {
             network = null
             connecting?.complete(null)
@@ -82,26 +69,6 @@ internal object IslandAccess {
             onResult(false)
         }
     }
-
-    fun syncXposed(enabled: Boolean) {
-        try {
-            xposed?.getRemotePreferences(IslandPreferences.GROUP)?.edit()
-                ?.putBoolean(IslandPreferences.ENABLED, enabled)?.apply()
-        } catch (e: Exception) { Log.w(TAG, "Cannot sync island module setting", e) }
-    }
-
-    fun requestXposed() {
-        val service = xposed ?: return
-        try {
-            service.requestScope(listOf(IslandPreferences.SYSTEM_UI), object : XposedService.OnScopeEventListener {})
-        } catch (e: Exception) { Log.w(TAG, "Cannot request island module scope", e) }
-    }
-
-    fun xposedReady(): Boolean = try {
-        val service = xposed
-        IslandHookStatus.ready() && service != null && service.apiVersion >= 102 && IslandPreferences.SYSTEM_UI in service.scope &&
-            service.runningTargets.any { it.processName == IslandPreferences.SYSTEM_UI }
-    } catch (e: Exception) { false }
 
     suspend fun networkService(context: Context): IIslandNetwork? = withContext(Dispatchers.Main.immediate) {
         if (!shizukuReady()) return@withContext null

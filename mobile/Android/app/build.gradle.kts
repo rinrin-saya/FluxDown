@@ -223,8 +223,6 @@ android {
 dependencies {
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
-    compileOnly(libs.libxposed.api)
-    implementation(libs.libxposed.service)
     implementation(project(":core"))
     implementation(project(":fluxui"))
     implementation(project(":bridge"))
