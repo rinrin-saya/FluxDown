@@ -447,7 +447,7 @@ object DownloadNotifier {
             .setContentIntent(NotificationIntents.pending(context, hostId, taskId, code, identity, completedTag = postedTag, completedId = postedId))
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-        if (supportsLiveActivity(context)) {
+        if (XiaomiDownloadNotification.usesLiveActivity(context)) {
             builder.setProgress(PROGRESS_MAX, PROGRESS_MAX, false).setSubText("100%")
             applyDownloadProgressStyle(builder, fraction = 1f, ongoing = true)
         }

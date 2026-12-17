@@ -5031,6 +5031,12 @@
   "gameModeStatusActiveAutoMemory": "游戏模式已开启（内存 {memory}%）· {limit}",
   "gameModeStatusActiveManual": "游戏模式已开启（手动）· {limit}",
   "mobileNotifStyle": "通知样式",
+  "mobileNotifStyleStandard": "标准通知",
+  "mobileNotifStyleStandardDesc": "使用常规 Android 通知样式。",
+  "mobileNotifStyleLiveActivity": "实时活动通知",
+  "mobileNotifStyleLiveActivityDesc": "在支持的 Android 设备上使用实时活动；否则回退到标准通知。",
+  "mobileNotifStyleSuperIsland": "小米超级岛",
+  "mobileNotifStyleSuperIslandDesc": "在支持的小米 HyperOS 设备上使用超级岛；不可用时回退到实时活动或标准通知。需要 Shizuku 或 LSPosed。",
   "mobileNotifShizuku": "Shizuku",
   "mobileNotifLsposed": "LSPosed"
 }

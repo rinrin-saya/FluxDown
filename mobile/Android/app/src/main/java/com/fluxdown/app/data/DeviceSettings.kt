@@ -6,6 +6,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
+internal enum class NotificationStyleChoice(val wireValue: String) {
+    Standard("standard"),
+    LiveActivity("live_activity"),
+    SuperIsland("super_island");
+
+    companion object {
+        fun fromWire(value: String?): NotificationStyleChoice? =
+            entries.firstOrNull { it.wireValue == value }
+    }
+}
+
 /**
  * 设备本地设置（`SharedPreferences`；永远是这台手机，不随主机切换、不上云）。
  * 键名同 iOS `DeviceSettings`（03-settings §14 的 `mobile.*`）。
@@ -14,14 +25,25 @@ import androidx.compose.runtime.setValue
  * 写入即落盘（`apply`）。
  */
 class DeviceSettings private constructor(private val prefs: SharedPreferences) {
-    /** Android-only privileged delivery choice; Xiaomi is preferred whenever the selected method is ready. */
+    /** Android-only privileged delivery method for Xiaomi Super Island. */
     var notificationMethod by mutableStateOf(prefs.getString(KEY_NOTIFICATION_METHOD, "shizuku").orEmpty())
+        private set
+
+    /** null preserves capability-based selection until the user explicitly chooses a style. */
+    internal var notificationStyleChoice by mutableStateOf(
+        NotificationStyleChoice.fromWire(prefs.getString(KEY_NOTIFICATION_STYLE, null)),
+    )
         private set
 
     fun updateNotificationMethod(method: String) {
         require(method in setOf("shizuku", "lsposed", "none"))
         prefs.edit().putString(KEY_NOTIFICATION_METHOD, method).apply()
         notificationMethod = method
+    }
+
+    internal fun updateNotificationStyleChoice(style: NotificationStyleChoice) {
+        prefs.edit().putString(KEY_NOTIFICATION_STYLE, style.wireValue).apply()
+        notificationStyleChoice = style
     }
 
     /** 任务失败时通知（默认开）。 */
@@ -101,6 +123,7 @@ class DeviceSettings private constructor(private val prefs: SharedPreferences) {
 
     companion object {
         private const val KEY_NOTIFICATION_METHOD = "mobile.android.notification_method"
+        private const val KEY_NOTIFICATION_STYLE = "mobile.android.notification_style"
         private const val FILE = "fluxdown_device"
         private const val KEY_NOTIFY_ON_FAIL = "mobile.notify_on_fail"
         private const val KEY_NOTIFY_ACTIONS = "mobile.notify_actions"

@@ -5031,6 +5031,12 @@
   "gameModeStatusActiveAutoMemory": "Game Mode active (Memory {memory}%) · {limit}",
   "gameModeStatusActiveManual": "Game Mode active (Manual) · {limit}",
   "mobileNotifStyle": "Notification style",
+  "mobileNotifStyleStandard": "Standard notification",
+  "mobileNotifStyleStandardDesc": "Use the regular Android notification style.",
+  "mobileNotifStyleLiveActivity": "Live Activity notification",
+  "mobileNotifStyleLiveActivityDesc": "Use Android Live Updates when supported; otherwise fall back to a standard notification.",
+  "mobileNotifStyleSuperIsland": "Xiaomi Super Island",
+  "mobileNotifStyleSuperIslandDesc": "Use Super Island on supported Xiaomi HyperOS devices. Otherwise fall back to Live Activity or a standard notification. Requires Shizuku or LSPosed.",
   "mobileNotifShizuku": "Shizuku",
   "mobileNotifLsposed": "LSPosed"
 }

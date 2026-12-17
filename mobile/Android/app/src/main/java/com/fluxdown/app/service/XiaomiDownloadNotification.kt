@@ -13,6 +13,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.fluxdown.app.R
 import com.fluxdown.app.data.DeviceSettings
+import com.fluxdown.app.data.NotificationStyleChoice
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -58,9 +59,30 @@ internal object XiaomiDownloadNotification {
         else -> false
     }
 
-    fun style(context: Context): DownloadNotificationStyle = downloadNotificationStyle(
-        supportsIsland(context), methodReady(context), supportsLiveActivity(context),
-    )
+    fun style(context: Context): DownloadNotificationStyle {
+        val settings = DeviceSettings.of(context)
+        return downloadNotificationStyle(
+            settings.notificationStyleChoice,
+            supportsIsland(context),
+            methodReady(context),
+            supportsLiveActivity(context),
+        )
+    }
+
+    /** In automatic mode the old combined native Live Updates + Xiaomi enhancement remains unchanged. */
+    fun usesLiveActivity(context: Context): Boolean {
+        val preferred = DeviceSettings.of(context).notificationStyleChoice
+        val available = supportsLiveActivity(context)
+        return shouldUseLiveActivity(preferred, style(context), available)
+    }
+
+    /** Show the active automatic style as selected until an explicit preference is saved. */
+    fun selectedStyleChoice(context: Context): NotificationStyleChoice =
+        DeviceSettings.of(context).notificationStyleChoice ?: when (style(context)) {
+            DownloadNotificationStyle.SuperIsland -> NotificationStyleChoice.SuperIsland
+            DownloadNotificationStyle.LiveActivity -> NotificationStyleChoice.LiveActivity
+            DownloadNotificationStyle.Ordinary -> NotificationStyleChoice.Standard
+        }
 
     fun apply(builder: NotificationCompat.Builder, context: Context, fraction: Float?, identity: String) {
         if (style(context) != DownloadNotificationStyle.SuperIsland) return

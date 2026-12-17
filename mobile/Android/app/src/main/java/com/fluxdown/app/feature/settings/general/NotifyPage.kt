@@ -8,6 +8,8 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -15,6 +17,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.fluxdown.app.FeatureFlags
 import com.fluxdown.app.R
 import com.fluxdown.app.data.DeviceSettings
+import com.fluxdown.app.data.NotificationStyleChoice
 import com.fluxdown.app.feature.settings.SettingRowBox
 import com.fluxdown.app.feature.settings.SettingsCtx
 import com.fluxdown.app.feature.settings.SettingsEntry
@@ -27,6 +30,7 @@ import com.fluxdown.app.feature.settings.startSettingsIntent
 import com.fluxdown.app.i18n.str
 import com.fluxdown.app.nav.LocalNavigator
 import com.fluxdown.app.nav.Route
+import com.fluxdown.app.shell.LocalAppContainer
 import com.fluxdown.app.nav.SettingsPage
 import com.fluxdown.app.service.IslandAccess
 import com.fluxdown.app.service.XiaomiDownloadNotification
@@ -36,6 +40,7 @@ import com.fluxdown.app.service.NotifyAuthorization
 import com.fluxdown.core.protocol.SettingsForm
 import com.fluxdown.fluxui.controls.FluxActionRow
 import com.fluxdown.fluxui.controls.FluxListRow
+import com.fluxdown.fluxui.controls.FluxRadioRow
 import com.fluxdown.fluxui.controls.FluxSectionFoot
 import com.fluxdown.fluxui.controls.FluxSwitchRow
 import com.fluxdown.fluxui.controls.GlassSection
@@ -70,6 +75,9 @@ private object NotifyIds {
     const val ITEM_STYLE = "notificationStyle"
     const val SHIZUKU = "notify.shizuku"
     const val LSPOSED = "notify.lsposed"
+    const val STYLE_STANDARD = "notify.style.standard"
+    const val STYLE_LIVE_ACTIVITY = "notify.style.liveActivity"
+    const val STYLE_SUPER_ISLAND = "notify.style.superIsland"
     const val ITEM_SILENT = "silent"
     const val ITEM_WEBHOOK = "webhook"
 }
@@ -89,6 +97,18 @@ internal fun NotifyPage() {
     val ctx = rememberSettingsCtx(openPicker = {})
     val gate = rememberFlowInGate()
     val device = DeviceSettings.of(context)
+    val container = LocalAppContainer.current
+    val styleRevision = remember { mutableStateOf(0) }
+    fun refreshDownloadStyle() {
+        XiaomiDownloadNotification.invalidate()
+        styleRevision.value += 1
+        if (container.localActivity.value.busy) {
+            DownloadServiceController.start(context.applicationContext, "notification style changed")
+        }
+    }
+    val selectedStyle = remember(device.notificationStyleChoice, styleRevision.value) {
+        XiaomiDownloadNotification.selectedStyleChoice(context)
+    }
     val authorization = DownloadNotifier.authorization
     val noApp = str(R.string.mobileNoSettingsApp)
 
@@ -100,7 +120,7 @@ internal fun NotifyPage() {
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         DownloadNotifier.refreshAuthorization(context)
-        XiaomiDownloadNotification.invalidate()
+        refreshDownloadStyle()
     }
 
     fun requestIfUndetermined() {
@@ -152,13 +172,53 @@ internal fun NotifyPage() {
         flowItem(index++, gate, NotifyIds.ITEM_STYLE) {
             GlassSection(title = str(R.string.mobileNotifStyle)) {
                 row {
+                    SettingRowBox(ctx, NotifyIds.STYLE_STANDARD, null) {
+                        FluxRadioRow(
+                            title = str(R.string.mobileNotifStyleStandard),
+                            subtitle = str(R.string.mobileNotifStyleStandardDesc),
+                            selected = selectedStyle == NotificationStyleChoice.Standard,
+                            onSelect = {
+                                device.updateNotificationStyleChoice(NotificationStyleChoice.Standard)
+                                refreshDownloadStyle()
+                            },
+                        )
+                    }
+                }
+                row {
+                    SettingRowBox(ctx, NotifyIds.STYLE_LIVE_ACTIVITY, null) {
+                        FluxRadioRow(
+                            title = str(R.string.mobileNotifStyleLiveActivity),
+                            subtitle = str(R.string.mobileNotifStyleLiveActivityDesc),
+                            selected = selectedStyle == NotificationStyleChoice.LiveActivity,
+                            onSelect = {
+                                device.updateNotificationStyleChoice(NotificationStyleChoice.LiveActivity)
+                                refreshDownloadStyle()
+                            },
+                        )
+                    }
+                }
+                row {
+                    SettingRowBox(ctx, NotifyIds.STYLE_SUPER_ISLAND, null) {
+                        FluxRadioRow(
+                            title = str(R.string.mobileNotifStyleSuperIsland),
+                            subtitle = str(R.string.mobileNotifStyleSuperIslandDesc),
+                            selected = selectedStyle == NotificationStyleChoice.SuperIsland,
+                            onSelect = {
+                                device.updateNotificationStyleChoice(NotificationStyleChoice.SuperIsland)
+                                refreshDownloadStyle()
+                            },
+                        )
+                    }
+                }
+                row {
                     SettingRowBox(ctx, NotifyIds.SHIZUKU, null) {
                         FluxSwitchRow(
                             title = "Shizuku",
                             checked = device.notificationMethod == "shizuku",
                             onCheckedChange = { on ->
                                 device.updateNotificationMethod(if (on) "shizuku" else "none")
-                                if (on) IslandAccess.requestShizuku { XiaomiDownloadNotification.invalidate() }
+                                refreshDownloadStyle()
+                                if (on) IslandAccess.requestShizuku { refreshDownloadStyle() }
                             },
                         )
                     }
@@ -170,7 +230,7 @@ internal fun NotifyPage() {
                             checked = device.notificationMethod == "lsposed",
                             onCheckedChange = { on ->
                                 device.updateNotificationMethod(if (on) "lsposed" else "none")
-                                XiaomiDownloadNotification.invalidate()
+                                refreshDownloadStyle()
                             },
                         )
                     }
@@ -296,6 +356,9 @@ internal fun notifySearchEntries(ctx: SettingsSearchContext): List<SettingsEntry
     return buildList {
         add(ctx.entry(NotifyIds.PERMISSION, page, NotifyIds.ITEM_PERMISSION, R.string.mobileNotifPermTitle, R.string.mobileNotifPermAskDetail, name, icon))
         add(ctx.entry(NotifyIds.SHIZUKU, page, NotifyIds.ITEM_STYLE, R.string.mobileNotifShizuku, R.string.mobileNotifStyle, name, icon))
+        add(ctx.entry(NotifyIds.STYLE_STANDARD, page, NotifyIds.ITEM_STYLE, R.string.mobileNotifStyleStandard, R.string.mobileNotifStyleStandardDesc, name, icon))
+        add(ctx.entry(NotifyIds.STYLE_LIVE_ACTIVITY, page, NotifyIds.ITEM_STYLE, R.string.mobileNotifStyleLiveActivity, R.string.mobileNotifStyleLiveActivityDesc, name, icon))
+        add(ctx.entry(NotifyIds.STYLE_SUPER_ISLAND, page, NotifyIds.ITEM_STYLE, R.string.mobileNotifStyleSuperIsland, R.string.mobileNotifStyleSuperIslandDesc, name, icon))
         add(ctx.entry(NotifyIds.LSPOSED, page, NotifyIds.ITEM_STYLE, R.string.mobileNotifLsposed, R.string.mobileNotifStyle, name, icon))
         add(ctx.entry(NotifyIds.COMPLETE, page, NotifyIds.ITEM_SYSTEM, R.string.notifyOnComplete, R.string.notifyOnCompleteDesc, system, icon))
         add(ctx.entry(NotifyIds.ACTIONS, page, NotifyIds.ITEM_SYSTEM, R.string.mobileNotifActions, R.string.mobileNotifActionsDescAndroid, system, icon))

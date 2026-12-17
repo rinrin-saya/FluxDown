@@ -421,7 +421,7 @@ internal fun buildTaskProgressNotification(
         .setContentIntent(open)
         .setDeleteIntent(dismiss)
     showTransfer(context, builder, transfer)
-    if (supportsLiveActivity(context) && transfer.status == TaskStatus.Downloading) {
+    if (XiaomiDownloadNotification.usesLiveActivity(context) && transfer.status == TaskStatus.Downloading) {
         applyDownloadProgressStyle(builder, transfer.fraction, ongoing = true)
     }
     if (transfer.status == TaskStatus.Downloading) {
