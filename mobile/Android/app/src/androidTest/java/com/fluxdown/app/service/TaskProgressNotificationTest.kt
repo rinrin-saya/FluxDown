@@ -200,6 +200,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         )
         assertEquals(0, action.getInt("type"))
         assertEquals(key, action.getString("action"))
+        assertEquals(context.str(R.string.pause), action.getString("actionTitle"))
         assertEquals(XiaomiDownloadNotification.PAUSE_ICON_KEY, action.getString("actionIcon"))
         assertEquals(XiaomiDownloadNotification.PAUSE_ICON_DARK_KEY, action.getString("actionIconDark"))
         assertFalse(action.has("actionBgColor"))

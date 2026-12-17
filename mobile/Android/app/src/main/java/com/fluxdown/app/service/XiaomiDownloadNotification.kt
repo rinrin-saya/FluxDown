@@ -236,7 +236,10 @@ internal object XiaomiDownloadNotification {
         }
         if (pauseIcon) {
             // 暂停图标自带圆形底板，对应展开卡片右侧的圆形按钮。
-            reference.put("actionIcon", PAUSE_ICON_KEY)
+            // actionTitle 只用于系统重建按钮时的标题与无障碍描述（图标按钮不渲染文字），
+            // 显式带上可避免系统侧拿到空标题。
+            reference.put("actionTitle", title?.toString().orEmpty())
+                .put("actionIcon", PAUSE_ICON_KEY)
                 .put("actionIconDark", PAUSE_ICON_DARK_KEY)
         }
         return reference
