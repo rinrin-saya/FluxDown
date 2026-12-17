@@ -302,6 +302,8 @@ class DownloadService : Service() {
         return activity.transfers.firstOrNull { it.taskId == selected.taskId && it.status == TaskStatus.Downloading }
     }
 
+    // App and channel authorization are checked before each queued delivery.
+    @android.annotation.SuppressLint("MissingPermission")
     private suspend fun showTaskNotifications(container: AppContainer, activity: LocalActivity, transfers: List<Transfer>) {
         removeTaskNotificationsExcept(transfers)
         val now = SystemClock.elapsedRealtime()

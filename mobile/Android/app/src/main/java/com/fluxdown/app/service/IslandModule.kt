@@ -21,7 +21,7 @@ class IslandModule : XposedModule() {
     private val installed = Collections.newSetFromMap(WeakHashMap<Class<*>, Boolean>())
 
     override fun onPackageLoaded(param: PackageLoadedParam) {
-        if (param.packageName != IslandPreferences.SYSTEM_UI) return
+        if (android.os.Build.VERSION.SDK_INT < 35 || param.packageName != IslandPreferences.SYSTEM_UI) return
         val prefs = getRemotePreferences(IslandPreferences.GROUP)
         // Xiaomi loads its notification implementation through a separate plugin class loader.
         val load = ClassLoader::class.java.getDeclaredMethod("loadClass", String::class.java)

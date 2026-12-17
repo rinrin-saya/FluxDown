@@ -544,6 +544,19 @@ jobs:
           :core:testDebugUnitTest :fluxui:testDebugUnitTest :bridge:testDebugUnitTest
           :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
 
+      - name: Print Android lint errors
+        if: failure()
+        run: |
+          python3 - <<'PY_LINT'
+          from pathlib import Path
+          for report in Path("app/build/intermediates/lint_intermediate_text_report").rglob("*.txt"):
+              print(f"Lint report: {report}")
+              lines = report.read_text().splitlines()
+              for index, line in enumerate(lines):
+                  if ": Error:" in line:
+                      print(chr(10).join(lines[index:index + 6]))
+          PY_LINT
+
       - name: Decode Android release signing keystore
         env:
           ANDROID_NATIVE_KEYSTORE_BASE64: ${{ secrets.ANDROID_NATIVE_KEYSTORE_BASE64 }}
