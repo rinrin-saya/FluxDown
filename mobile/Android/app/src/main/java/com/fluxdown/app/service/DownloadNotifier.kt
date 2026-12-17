@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -195,7 +196,9 @@ object DownloadNotifier {
         scope.launch {
             val device = DeviceSettings.of(app)
             combine(
-                container.localState,
+                container.localState.distinctUntilChangedBy { state ->
+                    Triple(state.connection, state.tasksLoading, state.tasks.map { it.taskId to it.status })
+                },
                 androidx.compose.runtime.snapshotFlow { device.notificationStyleChoice to device.notificationMethod },
             ) { state, _ -> state }.collect { state ->
                 syncPausedIslandNotifications(app, state) { container.localState.value }
