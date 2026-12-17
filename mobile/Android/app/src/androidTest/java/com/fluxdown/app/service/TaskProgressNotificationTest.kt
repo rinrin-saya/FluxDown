@@ -178,7 +178,6 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertEquals(title, action.getString("actionTitle"))
         assertEquals(blue, action.getString("actionBgColor"))
         assertEquals(blue, action.getString("actionBgColorDark"))
-        assertFalse(action.has("actionTitle"))
         assertFalse(action.has("actionTitleColor"))
         assertFalse(action.has("actionTitleColorDark"))
         assertFalse(action.has("bgInfo"))
