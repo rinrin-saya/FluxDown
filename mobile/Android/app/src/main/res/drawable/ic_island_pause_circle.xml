@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 浅色模式：带圆形底板的暂停图标（展开卡片右侧按钮）。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="52dp"
+    android:height="52dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#1F000000"
+        android:pathData="M54,4 A50,50 0 0 1 54,104 A50,50 0 0 1 54,4 Z" />
+    <path
+        android:fillColor="#DE000000"
+        android:pathData="M40.5,36 h7 a2.5,2.5 0 0 1 2.5,2.5 v31 a2.5,2.5 0 0 1 -2.5,2.5 h-7 a2.5,2.5 0 0 1 -2.5,-2.5 v-31 a2.5,2.5 0 0 1 2.5,-2.5 z M60.5,36 h7 a2.5,2.5 0 0 1 2.5,2.5 v31 a2.5,2.5 0 0 1 -2.5,2.5 h-7 a2.5,2.5 0 0 1 -2.5,-2.5 v-31 a2.5,2.5 0 0 1 2.5,-2.5 z" />
+</vector>

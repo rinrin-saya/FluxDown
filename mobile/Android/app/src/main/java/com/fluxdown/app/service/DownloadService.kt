@@ -486,6 +486,14 @@ internal fun focusDownloadDetails(context: Context, transfer: Transfer): String 
     ).joinToString(" | ")
 }
 
+/** 完成态展开卡片沿用下载中版式的摘要行：总大小 | 100%。 */
+internal fun focusCompletedDetails(context: Context, downloaded: Long, total: Long): String =
+    listOf(
+        if (total > 0) Format.bytes(total).toString()
+        else "${Format.bytes(downloaded)} / ${context.str(R.string.unknownSize)}",
+        "100%",
+    ).joinToString(" | ")
+
 /**
  * 进度通知：
  * - 1 个活跃任务：有逐任务通知时仅显示任务数量与等待数；否则优先使用分片进度，再回退字节进度；

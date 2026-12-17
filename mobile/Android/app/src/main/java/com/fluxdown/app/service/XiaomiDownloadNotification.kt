@@ -21,6 +21,10 @@ import java.util.Locale
 internal object XiaomiDownloadNotification {
     private const val TAG = "FluxDownIsland"
     internal const val PICTURE_KEY = "miui.focus.pic_fluxdown"
+    /** 透明徽标：IM 图文组件会在左侧大图标右下角固定叠加一个小应用图标，用它把小的隐藏掉。 */
+    internal const val BADGE_KEY = "miui.focus.pic_fluxdown_badge"
+    internal const val PAUSE_ICON_KEY = "miui.focus.pic_fluxdown_pause"
+    internal const val PAUSE_ICON_DARK_KEY = "miui.focus.pic_fluxdown_pause_dark"
     private val provider = Uri.parse("content://miui.statusbar.notification.public")
     private var checkedAt = -30_000L
     private var focusAllowed = false
@@ -93,6 +97,7 @@ internal object XiaomiDownloadNotification {
         identity: String,
         detailText: String? = null,
         speedText: String? = null,
+        completedDetailText: String? = null,
     ) {
         if (style(context) != DownloadNotificationStyle.SuperIsland) return
         try {
@@ -108,13 +113,19 @@ internal object XiaomiDownloadNotification {
             notification.actions.orEmpty().forEachIndexed { index, action ->
                 val key = "miui.focus.action_fluxdown_$index"
                 actions.putParcelable(key, action)
-                references.put(actionReference(key, action.title, completedOpen = completed && index == 0))
+                references.put(
+                    actionReference(
+                        key, action.title,
+                        completedOpen = completed && index == 0,
+                        pauseIcon = !completed && index == 0,
+                    ),
+                )
             }
             fun picture() = JSONObject().put("type", 1).put("pic", PICTURE_KEY)
             val left = JSONObject()
                 .put("type", 1)
                 .put("picInfo", picture())
-                .put("textInfo", JSONObject().put("title", if (completed) title else speedText ?: title))
+                .put("textInfo", collapsedIslandLeftText(completed, title, speedText))
             val big = JSONObject().put("imageTextInfoLeft", left)
             if (progress != null && percent != null) {
                 val ring = JSONObject()
@@ -144,7 +155,10 @@ internal object XiaomiDownloadNotification {
                 .put("tickerPic", PICTURE_KEY).put("tickerPicDark", PICTURE_KEY).put("aodTitle", percent ?: title).put("aodPic", PICTURE_KEY)
                 .put("isShowNotification", true).put("enableFloat", false).put("islandFirstFloat", false)
                 .put("param_island", island)
-            val expanded = expandedFocusCardContent(title, if (completed) body else detailText ?: body, references)
+            val (cardTitle, cardDetails) = expandedFocusCardText(
+                completed, title, body, detailText, completedDetailText, percent,
+            )
+            val expanded = expandedFocusCardContent(cardTitle, cardDetails, references)
             params.put("chatInfo", expanded.getJSONObject("chatInfo"))
             expanded.optJSONArray("actions")?.let { params.put("actions", it) }
             builder.setOngoing(true).addExtras(Bundle().apply {
@@ -157,6 +171,9 @@ internal object XiaomiDownloadNotification {
 
     internal fun islandPictures(context: Context): Bundle = Bundle().apply {
         putParcelable(PICTURE_KEY, Icon.createWithResource(context, R.mipmap.ic_launcher))
+        putParcelable(BADGE_KEY, Icon.createWithResource(context, R.drawable.ic_island_badge_transparent))
+        putParcelable(PAUSE_ICON_KEY, Icon.createWithResource(context, R.drawable.ic_island_pause_circle))
+        putParcelable(PAUSE_ICON_DARK_KEY, Icon.createWithResource(context, R.drawable.ic_island_pause_circle_dark))
     }
 
     /** OS3 expanded template: app icon, filename, one detail row and action button(s). */
@@ -166,14 +183,46 @@ internal object XiaomiDownloadNotification {
             JSONObject()
                 .put("picProfile", PICTURE_KEY)
                 .put("picProfileDark", PICTURE_KEY)
+                // 系统读取 appIconPkg（部分版本写作 appiconPkg）决定大图标右下角的小徽标；
+                // 指向透明资源即可只保留左侧大图标。两种拼写都带上，避免版本差异。
+                .put("appIconPkg", BADGE_KEY)
+                .put("appiconPkg", BADGE_KEY)
                 .put("title", title)
                 .put("content", details),
         ).apply {
             if (actionReferences.length() > 0) put("actions", actionReferences)
         }
 
+    /**
+     * 展开卡片的标题与摘要行：完成态沿用下载中版式（文件名做标题、摘要行在下方），
+     * 只把右侧按钮换成「打开」。
+     */
+    internal fun expandedFocusCardText(
+        completed: Boolean,
+        title: String,
+        body: String,
+        detailText: String?,
+        completedDetailText: String?,
+        percent: String?,
+    ): Pair<String, String> = if (completed) {
+        body.ifEmpty { title } to (completedDetailText ?: percent ?: body)
+    } else {
+        title to (detailText ?: body)
+    }
+
+    /** 未展开（摘要态）大岛左侧文字：启用窄字体，保持紧凑。 */
+    internal fun collapsedIslandLeftText(completed: Boolean, title: String, speedText: String?): JSONObject =
+        JSONObject()
+            .put("title", if (completed) title else speedText ?: title)
+            .put("narrowFont", true)
+
     /** Apply the accent fill only to the completed Super Island Open text button. */
-    internal fun actionReference(key: String, title: CharSequence?, completedOpen: Boolean): JSONObject {
+    internal fun actionReference(
+        key: String,
+        title: CharSequence?,
+        completedOpen: Boolean,
+        pauseIcon: Boolean = false,
+    ): JSONObject {
         val reference = JSONObject()
             .put("type", if (completedOpen) 2 else 0)
             .put("action", key)
@@ -184,6 +233,11 @@ internal object XiaomiDownloadNotification {
                 .put("actionBgColorDark", blue)
                 .put("actionTitleColor", "#FFFFFF")
                 .put("actionTitleColorDark", "#FFFFFF")
+        }
+        if (pauseIcon) {
+            // 暂停图标自带圆形底板，对应展开卡片右侧的圆形按钮。
+            reference.put("actionIcon", PAUSE_ICON_KEY)
+                .put("actionIconDark", PAUSE_ICON_DARK_KEY)
         }
         return reference
     }

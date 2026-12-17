@@ -460,7 +460,10 @@ object DownloadNotifier {
                 includeShare = completedNotificationIncludesShare(style),
             )
         }
-        XiaomiDownloadNotification.apply(builder, context, 1f, postedTag)
+        XiaomiDownloadNotification.apply(
+            builder, context, 1f, postedTag,
+            completedDetailText = task?.let { focusCompletedDetails(context, it.downloadedBytes, it.totalBytes) },
+        )
         return builder.build()
     }
 

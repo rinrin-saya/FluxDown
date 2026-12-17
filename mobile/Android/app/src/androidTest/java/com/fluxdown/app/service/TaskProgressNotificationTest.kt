@@ -178,19 +178,31 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertEquals(title, action.getString("actionTitle"))
         assertEquals(blue, action.getString("actionBgColor"))
         assertEquals(blue, action.getString("actionBgColorDark"))
-        assertFalse(action.has("actionTitleColor"))
-        assertFalse(action.has("actionTitleColorDark"))
+        assertEquals("#FFFFFF", action.getString("actionTitleColor"))
+        assertEquals("#FFFFFF", action.getString("actionTitleColorDark"))
         assertFalse(action.has("bgInfo"))
         assertFalse(action.has("colorBg"))
     }
 
     fun testNonOpenActionsKeepExistingMIUIActionPayload() {
         val key = "miui.focus.action_fluxdown_pause"
-        val action = XiaomiDownloadNotification.actionReference(key, context.str(R.string.pause), completedOpen = false)
+        val plain = XiaomiDownloadNotification.actionReference(key, context.str(R.string.pause), completedOpen = false)
+        assertEquals(0, plain.getInt("type"))
+        assertEquals(key, plain.getString("action"))
+        assertFalse(plain.has("actionBgColor"))
+        assertFalse(plain.has("actionBgColorDark"))
+        assertFalse(plain.has("actionTitleColor"))
+        assertFalse(plain.has("actionIcon"))
+        assertFalse(plain.has("actionIconDark"))
+
+        val action = XiaomiDownloadNotification.actionReference(
+            key, context.str(R.string.pause), completedOpen = false, pauseIcon = true,
+        )
         assertEquals(0, action.getInt("type"))
         assertEquals(key, action.getString("action"))
+        assertEquals(XiaomiDownloadNotification.PAUSE_ICON_KEY, action.getString("actionIcon"))
+        assertEquals(XiaomiDownloadNotification.PAUSE_ICON_DARK_KEY, action.getString("actionIconDark"))
         assertFalse(action.has("actionBgColor"))
-        assertFalse(action.has("actionBgColorDark"))
         assertFalse(action.has("actionTitleColor"))
     }
 
@@ -202,19 +214,38 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         val chat = payload.getJSONObject("chatInfo")
         assertEquals(XiaomiDownloadNotification.PICTURE_KEY, chat.getString("picProfile"))
         assertEquals(XiaomiDownloadNotification.PICTURE_KEY, chat.getString("picProfileDark"))
+        // 小徽标指向透明资源：只保留左侧大图标。
+        assertEquals(XiaomiDownloadNotification.BADGE_KEY, chat.getString("appIconPkg"))
+        assertEquals(XiaomiDownloadNotification.BADGE_KEY, chat.getString("appiconPkg"))
         assertEquals("DictsBox-2.2.4-327 (1).zip", chat.getString("title"))
         assertEquals(detail, chat.getString("content"))
         assertFalse(payload.has("baseInfo"))
         assertFalse(payload.has("progressInfo"))
         assertFalse(payload.has("multiProgressInfo"))
 
+        val pictures = XiaomiDownloadNotification.islandPictures(context)
         val icon = androidx.core.os.BundleCompat.getParcelable(
-            XiaomiDownloadNotification.islandPictures(context),
-            XiaomiDownloadNotification.PICTURE_KEY,
-            android.graphics.drawable.Icon::class.java,
+            pictures, XiaomiDownloadNotification.PICTURE_KEY, android.graphics.drawable.Icon::class.java,
         )
         assertNotNull(icon)
         assertEquals(R.mipmap.ic_launcher, checkNotNull(icon).resId)
+
+        val badge = androidx.core.os.BundleCompat.getParcelable(
+            pictures, XiaomiDownloadNotification.BADGE_KEY, android.graphics.drawable.Icon::class.java,
+        )
+        assertNotNull(badge)
+        assertEquals(R.drawable.ic_island_badge_transparent, checkNotNull(badge).resId)
+
+        val pause = androidx.core.os.BundleCompat.getParcelable(
+            pictures, XiaomiDownloadNotification.PAUSE_ICON_KEY, android.graphics.drawable.Icon::class.java,
+        )
+        val pauseDark = androidx.core.os.BundleCompat.getParcelable(
+            pictures, XiaomiDownloadNotification.PAUSE_ICON_DARK_KEY, android.graphics.drawable.Icon::class.java,
+        )
+        assertNotNull(pause)
+        assertNotNull(pauseDark)
+        assertEquals(R.drawable.ic_island_pause_circle, checkNotNull(pause).resId)
+        assertEquals(R.drawable.ic_island_pause_circle_dark, checkNotNull(pauseDark).resId)
     }
 
     fun testFocusDetailLineShowsSizeSpeedAndPercentageInScreenshotOrder() {
@@ -229,6 +260,46 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         val unknown = transfer().copy(downloadedBytes = 0, totalBytes = 0, speedBps = 0)
         assertTrue(focusDownloadDetails(context, unknown).contains(context.str(R.string.unknownSize)))
     }
+    fun testCompletedExpandedCardReusesDownloadLayoutAndKeepsOpenButton() {
+        val fileName = "archive.zip"
+        val completedDetail = "3.21 MB | 100%"
+        val (cardTitle, cardDetails) = XiaomiDownloadNotification.expandedFocusCardText(
+            completed = true, title = context.str(R.string.downloadCompleted), body = fileName,
+            detailText = null, completedDetailText = completedDetail, percent = "100%",
+        )
+        assertEquals(fileName, cardTitle)
+        assertEquals(completedDetail, cardDetails)
+
+        val (downloadingTitle, downloadingDetails) = XiaomiDownloadNotification.expandedFocusCardText(
+            completed = false, title = fileName, body = "1.01 MB / 3.21 MB",
+            detailText = "1.01 MB / 3.21 MB | 298 KB/s | 31%", completedDetailText = null, percent = "31%",
+        )
+        assertEquals(fileName, downloadingTitle)
+        assertEquals("1.01 MB / 3.21 MB | 298 KB/s | 31%", downloadingDetails)
+
+        val open = XiaomiDownloadNotification.actionReference(
+            "miui.focus.action_fluxdown_open", context.str(R.string.mobileNotifActionOpen), completedOpen = true,
+        )
+        assertEquals(2, open.getInt("type"))
+        assertFalse(open.has("actionIcon"))
+        assertFalse(open.has("actionIconDark"))
+    }
+
+    fun testCompletedDetailLineShowsTotalSizeAndFullPercentage() {
+        val expected = listOf(Format.bytes(100).toString(), "100%").joinToString(" | ")
+        assertEquals(expected, focusCompletedDetails(context, downloaded = 100, total = 100))
+        assertTrue(focusCompletedDetails(context, downloaded = 0, total = 0).contains(context.str(R.string.unknownSize)))
+    }
+
+    fun testCollapsedIslandLeftTextUsesCompactNarrowFont() {
+        val downloading = XiaomiDownloadNotification.collapsedIslandLeftText(false, "archive.zip", "298 KB/s")
+        assertEquals("298 KB/s", downloading.getString("title"))
+        assertTrue(downloading.getBoolean("narrowFont"))
+        val completed = XiaomiDownloadNotification.collapsedIslandLeftText(true, context.str(R.string.downloadCompleted), null)
+        assertEquals(context.str(R.string.downloadCompleted), completed.getString("title"))
+        assertTrue(completed.getBoolean("narrowFont"))
+    }
+
     fun testCompletedCardKeepsFullProgressAndRequestsLivePromotion() {
         val notification = completed()
         assertEquals(context.str(R.string.downloadCompleted), NotificationCompat.getContentTitle(notification).toString())
