@@ -195,6 +195,7 @@ android {
 
     buildTypes {
         release {
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "island-rules.pro")
             signingConfig = signingConfigs.findByName("release")
             // 全量 R8（不用实验性的 packageScope）：packageScope 下被范围外代码引用的 kotlin 多文件门面父类
             // （如 SequencesKt__SequenceBuilderKt）保持包私有，子类却被重打包进默认包，启动即 IllegalAccessError。
@@ -210,6 +211,7 @@ android {
     }
     buildFeatures {
         compose = true
+        aidl = true
     }
     androidResources {
         // 生成 localeConfig 供系统“应用语言”设置列出，语言列表随 assets/i18n/*.json 自动生成。
@@ -219,6 +221,10 @@ android {
 }
 
 dependencies {
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
+    compileOnly(libs.libxposed.api)
+    implementation(libs.libxposed.service)
     implementation(project(":core"))
     implementation(project(":fluxui"))
     implementation(project(":bridge"))

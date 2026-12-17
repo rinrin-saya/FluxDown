@@ -28,6 +28,8 @@ import com.fluxdown.app.i18n.str
 import com.fluxdown.app.nav.LocalNavigator
 import com.fluxdown.app.nav.Route
 import com.fluxdown.app.nav.SettingsPage
+import com.fluxdown.app.service.IslandAccess
+import com.fluxdown.app.service.XiaomiDownloadNotification
 import com.fluxdown.app.service.DownloadNotifier
 import com.fluxdown.app.service.DownloadServiceController
 import com.fluxdown.app.service.NotifyAuthorization
@@ -65,6 +67,9 @@ private object NotifyIds {
 
     const val ITEM_PERMISSION = "permission"
     const val ITEM_SYSTEM = "system"
+    const val ITEM_STYLE = "notificationStyle"
+    const val SHIZUKU = "notify.shizuku"
+    const val LSPOSED = "notify.lsposed"
     const val ITEM_SILENT = "silent"
     const val ITEM_WEBHOOK = "webhook"
 }
@@ -93,7 +98,10 @@ internal fun NotifyPage() {
         DownloadServiceController.onNotificationPermissionResult(context)
         DownloadNotifier.refreshAuthorization(context)
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { DownloadNotifier.refreshAuthorization(context) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        DownloadNotifier.refreshAuthorization(context)
+        XiaomiDownloadNotification.invalidate()
+    }
 
     fun requestIfUndetermined() {
         if (authorization == NotifyAuthorization.NotDetermined && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -137,6 +145,37 @@ internal fun NotifyPage() {
                                 icon = FluxIcons.Send,
                             )
                         }
+                    }
+                }
+            }
+        }
+        flowItem(index++, gate, NotifyIds.ITEM_STYLE) {
+            GlassSection(title = str(R.string.mobileNotifStyle)) {
+                row {
+                    SettingRowBox(ctx, NotifyIds.SHIZUKU, null) {
+                        FluxSwitchRow(
+                            title = "Shizuku",
+                            checked = device.notificationMethod == "shizuku",
+                            onCheckedChange = { on ->
+                                device.updateNotificationMethod(if (on) "shizuku" else "none")
+                                IslandAccess.syncXposed(false)
+                                if (on) IslandAccess.requestShizuku { XiaomiDownloadNotification.invalidate() }
+                            },
+                        )
+                    }
+                }
+                row {
+                    SettingRowBox(ctx, NotifyIds.LSPOSED, null) {
+                        FluxSwitchRow(
+                            title = "LSPosed",
+                            checked = device.notificationMethod == "lsposed",
+                            onCheckedChange = { on ->
+                                device.updateNotificationMethod(if (on) "lsposed" else "none")
+                                IslandAccess.syncXposed(on)
+                                if (on) IslandAccess.requestXposed()
+                                XiaomiDownloadNotification.invalidate()
+                            },
+                        )
                     }
                 }
             }
@@ -259,6 +298,8 @@ internal fun notifySearchEntries(ctx: SettingsSearchContext): List<SettingsEntry
     val silent = ctx.crumb(R.string.settingsCatNotify, R.string.silentDownload)
     return buildList {
         add(ctx.entry(NotifyIds.PERMISSION, page, NotifyIds.ITEM_PERMISSION, R.string.mobileNotifPermTitle, R.string.mobileNotifPermAskDetail, name, icon))
+        add(ctx.entry(NotifyIds.SHIZUKU, page, NotifyIds.ITEM_STYLE, R.string.mobileNotifShizuku, R.string.mobileNotifStyle, name, icon))
+        add(ctx.entry(NotifyIds.LSPOSED, page, NotifyIds.ITEM_STYLE, R.string.mobileNotifLsposed, R.string.mobileNotifStyle, name, icon))
         add(ctx.entry(NotifyIds.COMPLETE, page, NotifyIds.ITEM_SYSTEM, R.string.notifyOnComplete, R.string.notifyOnCompleteDesc, system, icon))
         add(ctx.entry(NotifyIds.ACTIONS, page, NotifyIds.ITEM_SYSTEM, R.string.mobileNotifActions, R.string.mobileNotifActionsDescAndroid, system, icon))
         add(ctx.entry(NotifyIds.FAILURE, page, NotifyIds.ITEM_SYSTEM, R.string.mobileNotifOnFailure, R.string.mobileNotifOnFailureDesc, system, icon))

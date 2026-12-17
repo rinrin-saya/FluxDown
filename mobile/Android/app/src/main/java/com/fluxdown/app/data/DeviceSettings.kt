@@ -14,6 +14,16 @@ import androidx.compose.runtime.setValue
  * 写入即落盘（`apply`）。
  */
 class DeviceSettings private constructor(private val prefs: SharedPreferences) {
+    /** Android-only privileged delivery choice; Xiaomi is preferred whenever the selected method is ready. */
+    var notificationMethod by mutableStateOf(prefs.getString(KEY_NOTIFICATION_METHOD, "shizuku").orEmpty())
+        private set
+
+    fun updateNotificationMethod(method: String) {
+        require(method in setOf("shizuku", "lsposed", "none"))
+        prefs.edit().putString(KEY_NOTIFICATION_METHOD, method).apply()
+        notificationMethod = method
+    }
+
     /** 任务失败时通知（默认开）。 */
     var notifyOnFailure by mutableStateOf(prefs.getBoolean(KEY_NOTIFY_ON_FAIL, true))
         private set
@@ -90,6 +100,7 @@ class DeviceSettings private constructor(private val prefs: SharedPreferences) {
     }
 
     companion object {
+        private const val KEY_NOTIFICATION_METHOD = "mobile.android.notification_method"
         private const val FILE = "fluxdown_device"
         private const val KEY_NOTIFY_ON_FAIL = "mobile.notify_on_fail"
         private const val KEY_NOTIFY_ACTIONS = "mobile.notify_actions"

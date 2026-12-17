@@ -25,6 +25,19 @@ import java.io.File
 
 /** Run on API 36+ for Live Updates and on an older device for the ordinary notification fallback. */
 class TaskProgressNotificationTest : AndroidTestCase() {
+    private var previousMethod = "none"
+
+    override fun setUp() {
+        super.setUp()
+        previousMethod = DeviceSettings.of(context).notificationMethod
+        DeviceSettings.of(context).updateNotificationMethod("none")
+    }
+
+    override fun tearDown() {
+        DeviceSettings.of(context).updateNotificationMethod(previousMethod)
+        super.tearDown()
+    }
+
     private val rankAtMs = 1_700_000_000_000L
 
     fun testProgressCardKeepsContentIntentsAndStableRanking() {
@@ -46,7 +59,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertFalse(NotificationCompat.getShowWhen(notification))
         assertTrue(NotificationCompat.getOnlyAlertOnce(notification))
         assertEquals(Notification.CATEGORY_PROGRESS, notification.category)
-        if (Build.VERSION.SDK_INT >= 36) {
+        if (supportsLiveActivity(context)) {
             assertTrue(NotificationCompat.isRequestPromotedOngoing(notification))
             assertTrue(NotificationCompat.getOngoing(notification))
             assertTrue(NotificationCompat.hasPromotableCharacteristics(notification))
@@ -82,7 +95,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         for (bytes in listOf(0L, 25L, 75L, 100L)) {
             val notification = build(transfer().copy(downloadedBytes = bytes))
             assertDownloadIcon(notification)
-            if (Build.VERSION.SDK_INT >= 36) {
+            if (supportsLiveActivity(context)) {
                 assertTrue(NotificationCompat.hasPromotableCharacteristics(notification))
                 assertEquals("android.app.Notification\$ProgressStyle", notification.extras.getString(Notification.EXTRA_TEMPLATE))
             }
@@ -102,7 +115,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertNull(notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
         assertTrue(notification.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE))
         assertEquals(2, NotificationCompat.getContentText(notification).toString().split(" · ").size)
-        if (Build.VERSION.SDK_INT >= 36) {
+        if (supportsLiveActivity(context)) {
             assertTrue(NotificationCompat.hasPromotableCharacteristics(notification))
         }
     }
@@ -114,7 +127,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
             context.str(R.string.hlsFragmentProgress, "done" to 50, "total" to 100),
         ))
         assertEquals(2, NotificationCompat.getContentText(notification).toString().split(" · ").size)
-        if (Build.VERSION.SDK_INT >= 36) {
+        if (supportsLiveActivity(context)) {
             assertEquals("50%", NotificationCompat.getShortCriticalText(notification))
         }
     }
@@ -346,12 +359,12 @@ class TaskProgressNotificationTest : AndroidTestCase() {
     private fun assertCompleted(notification: Notification) {
         assertDownloadIcon(notification)
         assertNotNull(notification.contentIntent)
-        assertEquals(Build.VERSION.SDK_INT >= 36, NotificationCompat.getOngoing(notification))
-        assertEquals(Build.VERSION.SDK_INT >= 36, NotificationCompat.isRequestPromotedOngoing(notification))
+        assertEquals(supportsLiveActivity(context), NotificationCompat.getOngoing(notification))
+        assertEquals(supportsLiveActivity(context), NotificationCompat.isRequestPromotedOngoing(notification))
         assertTrue(notification.flags and Notification.FLAG_AUTO_CANCEL != 0)
         assertEquals(0, notification.flags and Notification.FLAG_FOREGROUND_SERVICE)
         assertEquals(Notification.CATEGORY_STATUS, notification.category)
-        if (Build.VERSION.SDK_INT >= 36) {
+        if (supportsLiveActivity(context)) {
             assertEquals("100%", NotificationCompat.getShortCriticalText(notification))
             assertEquals("android.app.Notification\$ProgressStyle", notification.extras.getString(Notification.EXTRA_TEMPLATE))
             assertEquals(PROGRESS_MAX, notification.extras.getInt(Notification.EXTRA_PROGRESS))

@@ -100,7 +100,7 @@ internal fun SettingsPage.meta(): SettingsCategoryMeta = when (this) {
     SettingsPage.Account -> SettingsCategoryMeta(R.string.settingsCatAccount, R.string.settingsCatAccountDesc, FluxIcons.CircleUser)
     SettingsPage.General -> SettingsCategoryMeta(R.string.settingsCatGeneral, R.string.settingsCatGeneralDesc, FluxIcons.Settings)
     SettingsPage.Appearance -> SettingsCategoryMeta(R.string.settingsCatAppearance, R.string.settingsCatAppearanceDesc, FluxIcons.Palette)
-    SettingsPage.Notify -> SettingsCategoryMeta(R.string.settingsCatNotify, R.string.settingsCatNotifyDesc, FluxIcons.Bell)
+    SettingsPage.Notify -> SettingsCategoryMeta(R.string.settingsCatNotify, R.string.mobileNotifStyle, FluxIcons.Bell)
     SettingsPage.Download -> SettingsCategoryMeta(R.string.settingsCatDownload, R.string.settingsCatDownloadDesc, FluxIcons.Download)
     SettingsPage.Bt -> SettingsCategoryMeta(R.string.settingsCatBt, R.string.settingsCatBtDesc, FluxIcons.Magnet)
     SettingsPage.Ed2k -> SettingsCategoryMeta(R.string.ed2kSettings, R.string.ed2kSettingsDesc, FluxIcons.Server)

@@ -1,0 +1,106 @@
+package com.fluxdown.app.service
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.content.Context
+import android.graphics.drawable.Icon
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import android.provider.Settings
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import com.fluxdown.app.R
+import com.fluxdown.app.data.DeviceSettings
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal object XiaomiDownloadNotification {
+    private const val TAG = "FluxDownIsland"
+    private const val PICTURE = "miui.focus.pic_fluxdown"
+    private val provider = Uri.parse("content://miui.statusbar.notification.public")
+    private var checkedAt = -30_000L
+    private var focusAllowed = false
+    private val hardware by lazy {
+        val xiaomi = Build.MANUFACTURER.equals("Xiaomi", true) ||
+            listOf("xiaomi", "redmi", "poco").any { Build.BRAND.equals(it, true) }
+        if (!xiaomi) false else try {
+            val properties = Class.forName("android.os.SystemProperties")
+            properties.getMethod("getBoolean", String::class.java, Boolean::class.javaPrimitiveType)
+                .invoke(null, "persist.sys.feature.island", false) as Boolean
+        } catch (e: Exception) { false }
+    }
+
+    fun invalidate() { checkedAt = -30_000L }
+
+    fun supportsIsland(context: Context): Boolean {
+        if (!hardware) return false
+        val protocol = try { Settings.System.getInt(context.contentResolver, "notification_focus_protocol", 0) }
+        catch (e: Exception) { 0 }
+        if (protocol < 3) return false
+        val now = SystemClock.elapsedRealtime()
+        if (now - checkedAt >= 30_000L) {
+            checkedAt = now
+            focusAllowed = try {
+                val args = Bundle().apply { putString("package", context.packageName) }
+                context.contentResolver.call(provider, "canShowFocus", null, args)?.getBoolean("canShowFocus", false) == true
+            } catch (e: Exception) { false }
+        }
+        return focusAllowed
+    }
+
+    fun methodReady(context: Context): Boolean = when (DeviceSettings.of(context).notificationMethod) {
+        "shizuku" -> IslandAccess.shizukuReady()
+        "lsposed" -> IslandAccess.xposedReady()
+        else -> false
+    }
+
+    fun style(context: Context): DownloadNotificationStyle = downloadNotificationStyle(
+        supportsIsland(context), methodReady(context), supportsLiveActivity(context),
+    )
+
+    fun apply(builder: NotificationCompat.Builder, context: Context, fraction: Float?, identity: String) {
+        if (style(context) != DownloadNotificationStyle.SuperIsland) return
+        try {
+            val notification = builder.build()
+            val title = notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+            val body = notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+            val percent = fraction?.let { "${(it.coerceIn(0f, 1f) * 100).toInt()}%" }
+            val pictures = Bundle().apply { putParcelable(PICTURE, Icon.createWithResource(context, R.mipmap.ic_launcher)) }
+            val actions = Bundle()
+            val references = JSONArray()
+            notification.actions.orEmpty().forEachIndexed { index, action ->
+                val key = "miui.focus.action_fluxdown_$index"
+                actions.putParcelable(key, action)
+                references.put(JSONObject().put("type", 1).put("action", key))
+            }
+            fun picture() = JSONObject().put("type", 1).put("pic", PICTURE)
+            val base = JSONObject().put("type", 1).put("title", title).put("content", body).put("picFunction", PICTURE)
+            val big = JSONObject()
+                .put("imageTextInfoLeft", JSONObject().put("type", 1).put("picInfo", picture())
+                    .put("textInfo", JSONObject().put("title", title)))
+            if (percent != null) big.put("textInfo", JSONObject().put("title", percent))
+            val island = JSONObject().put("islandProperty", 1).put("islandPriority", 2)
+                .put("bigIslandArea", big).put("smallIslandArea", JSONObject().put("picInfo", picture()))
+            val params = JSONObject().put("protocol", 3).put("business", "download").put("updatable", true)
+                .put("notifyId", identity).put("orderId", identity).put("ticker", percent ?: title)
+                .put("tickerPic", PICTURE).put("tickerPicDark", PICTURE).put("aodTitle", percent ?: title).put("aodPic", PICTURE)
+                .put("isShowNotification", true).put("enableFloat", false).put("islandFirstFloat", false)
+                .put("baseInfo", base).put("param_island", island)
+            if (fraction != null) {
+                params.put("multiProgressInfo", JSONObject().put("title", percent).put("points", 4)
+                    .put("progress", (fraction.coerceIn(0f, 1f) * 100).toInt()).put("color", "#3B82F6"))
+            }
+            if (references.length() > 0) params.put("actions", references)
+            builder.setOngoing(true).addExtras(Bundle().apply {
+                putString("miui.focus.param", JSONObject().put("param_v2", params).toString())
+                putBundle("miui.focus.pics", pictures)
+                putBundle("miui.focus.actions", actions)
+            })
+        } catch (e: Exception) { Log.w(TAG, "Cannot build Xiaomi download template; keeping native notification", e) }
+    }
+}
+
+internal fun supportsLiveActivity(context: Context): Boolean = Build.VERSION.SDK_INT >= 36 &&
+    context.getSystemService(NotificationManager::class.java)?.canPostPromotedNotifications() == true

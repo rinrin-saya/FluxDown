@@ -338,7 +338,9 @@ class DownloadService : Service() {
             val notification = buildTaskProgressNotification(
                 this, transfer, taskNotice.rankAtMs, taskNotice.open, taskNotice.dismiss,
             )
-            notificationManager.notify(taskId, TASK_PROGRESS_ID, notification)
+            DownloadNotificationDelivery.post(this, notification, stillCurrent = {
+                shownTasks[taskId] === taskNotice && currentTaskTransfer(container, activity, transfer) != null
+            }) { notificationManager.notify(taskId, TASK_PROGRESS_ID, it) }
             lastProgressPostAtMs = SystemClock.elapsedRealtime()
             taskNotice.transfer = transfer
             taskNotice.missingAtLastCheck = false
@@ -417,8 +419,11 @@ internal fun buildTaskProgressNotification(
         .setContentIntent(open)
         .setDeleteIntent(dismiss)
     showTransfer(context, builder, transfer)
-    if (Build.VERSION.SDK_INT >= 36 && transfer.status == TaskStatus.Downloading) {
+    if (supportsLiveActivity(context) && transfer.status == TaskStatus.Downloading) {
         applyDownloadProgressStyle(builder, transfer.fraction, ongoing = true)
+    }
+    if (transfer.status == TaskStatus.Downloading) {
+        XiaomiDownloadNotification.apply(builder, context, transfer.fraction, transfer.taskId)
     }
     return builder.build()
 }

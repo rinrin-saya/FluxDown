@@ -5029,5 +5029,8 @@
   "gameModeResumeAuto": "Resume auto detection",
   "gameModeStatusActiveAutoCpu": "Game Mode active (CPU {cpu}%) · {limit}",
   "gameModeStatusActiveAutoMemory": "Game Mode active (Memory {memory}%) · {limit}",
-  "gameModeStatusActiveManual": "Game Mode active (Manual) · {limit}"
+  "gameModeStatusActiveManual": "Game Mode active (Manual) · {limit}",
+  "mobileNotifStyle": "Notification style",
+  "mobileNotifShizuku": "Shizuku",
+  "mobileNotifLsposed": "LSPosed"
 }

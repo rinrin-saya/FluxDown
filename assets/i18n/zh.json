@@ -5029,5 +5029,8 @@
   "gameModeResumeAuto": "恢复自动检测",
   "gameModeStatusActiveAutoCpu": "游戏模式已开启（CPU {cpu}%）· {limit}",
   "gameModeStatusActiveAutoMemory": "游戏模式已开启（内存 {memory}%）· {limit}",
-  "gameModeStatusActiveManual": "游戏模式已开启（手动）· {limit}"
+  "gameModeStatusActiveManual": "游戏模式已开启（手动）· {limit}",
+  "mobileNotifStyle": "通知样式",
+  "mobileNotifShizuku": "Shizuku",
+  "mobileNotifLsposed": "LSPosed"
 }
