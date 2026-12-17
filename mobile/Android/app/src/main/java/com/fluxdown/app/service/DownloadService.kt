@@ -461,9 +461,27 @@ internal fun buildTaskProgressNotification(
             val pause = progressPausePendingIntent(context, transfer.taskId)
             builder.addAction(android.R.drawable.ic_media_pause, context.str(R.string.pause), pause)
         }
-        XiaomiDownloadNotification.apply(builder, context, transfer.fraction, transfer.taskId, speedLabel(context, transfer.speedBps))
+        XiaomiDownloadNotification.apply(
+            builder, context, transfer.fraction, transfer.taskId, focusDownloadDetails(context, transfer),
+        )
     }
     return builder.build()
+}
+
+/** MIUI expanded template 12: one compact summary line beneath the filename. */
+internal fun focusDownloadDetails(context: Context, transfer: Transfer): String {
+    val size = transfer.hlsFragments?.let {
+        context.str(R.string.hlsFragmentProgress, "done" to it.written, "total" to it.total)
+    } ?: if (transfer.totalBytes > 0) {
+        sizeLabel(transfer.downloadedBytes, transfer.totalBytes)
+    } else {
+        "${Format.bytes(transfer.downloadedBytes)} / ${context.str(R.string.unknownSize)}"
+    }
+    return listOfNotNull(
+        size,
+        speedLabel(context, transfer.speedBps),
+        transfer.fraction?.let { percentLabel(it.coerceIn(0f, 1f)) },
+    ).joinToString(" | ")
 }
 
 /**
