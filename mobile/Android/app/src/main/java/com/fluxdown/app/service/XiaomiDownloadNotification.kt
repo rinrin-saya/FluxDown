@@ -160,15 +160,12 @@ internal object XiaomiDownloadNotification {
     /** Apply the accent fill only to the completed Super Island Open text button. */
     internal fun actionReference(key: String, title: CharSequence?, completedOpen: Boolean): JSONObject {
         val reference = JSONObject()
-            .put("type", if (completedOpen) 2 else 1)
+            .put("type", 1)
             .put("action", key)
         if (completedOpen) {
             val blue = colorHex(NotificationTint)
-            reference.put("actionTitle", title?.toString().orEmpty())
-                .put("actionBgColor", blue)
+            reference.put("actionBgColor", blue)
                 .put("actionBgColorDark", blue)
-                .put("actionTitleColor", "#FFFFFF")
-                .put("actionTitleColorDark", "#FFFFFF")
         }
         return reference
     }
