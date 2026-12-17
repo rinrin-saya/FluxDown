@@ -35,3 +35,16 @@ internal fun retainPausedIsland(status: com.fluxdown.core.model.TaskStatus?, isl
 /** Share remains available everywhere except the dedicated Super Island completion card. */
 internal fun completedNotificationIncludesShare(style: DownloadNotificationStyle): Boolean =
     style != DownloadNotificationStyle.SuperIsland
+
+internal enum class IslandActionStyle { Default, Pause, Resume, Open }
+
+/** Only the first notification action represents the task's primary control. */
+internal fun islandActionStyle(index: Int, completed: Boolean, paused: Boolean): IslandActionStyle = when {
+    index != 0 -> IslandActionStyle.Default
+    completed -> IslandActionStyle.Open
+    paused -> IslandActionStyle.Resume
+    else -> IslandActionStyle.Pause
+}
+
+/** Completion is definitive even for transfers whose byte count was unknown. */
+internal fun islandRightProgress(completed: Boolean, progress: Int?): Int? = if (completed) 100 else progress

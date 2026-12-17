@@ -25,6 +25,7 @@ internal object XiaomiDownloadNotification {
     internal const val BADGE_KEY = "miui.focus.pic_fluxdown_badge"
     internal const val PAUSE_ICON_KEY = "miui.focus.pic_fluxdown_pause"
     internal const val PAUSE_ICON_DARK_KEY = "miui.focus.pic_fluxdown_pause_dark"
+    internal const val RESUME_ICON_KEY = "miui.focus.pic_fluxdown_resume"
     private val provider = Uri.parse("content://miui.statusbar.notification.public")
     private var checkedAt = -30_000L
     private var focusAllowed = false
@@ -114,13 +115,7 @@ internal object XiaomiDownloadNotification {
             notification.actions.orEmpty().forEachIndexed { index, action ->
                 val key = "miui.focus.action_fluxdown_$index"
                 actions.putParcelable(key, action)
-                val reference = actionReference(
-                    key, action.title,
-                    completedOpen = completed && index == 0,
-                    pauseIcon = !completed && !paused && index == 0,
-                )
-                if (paused) reference.put("type", 2).put("actionTitle", action.title?.toString().orEmpty())
-                references.put(reference)
+                references.put(actionReference(key, action.title, islandActionStyle(index, completed, paused)))
             }
             val island = collapsedIslandContent(completed, title, speedText, progress)
             val params = JSONObject().put("protocol", 3).put("business", "download").put("updatable", true)
@@ -144,25 +139,25 @@ internal object XiaomiDownloadNotification {
         } catch (e: Exception) { Log.w(TAG, "Cannot build Xiaomi download template; keeping native notification", e) }
     }
 
-    /** Collapsed summary uses neutral text; completion has no ring or other progress decoration. */
+    /** The big island keeps its right-side ring on completion. The small island returns to the app icon. */
     internal fun collapsedIslandContent(
         completed: Boolean, title: String, speedText: String?, progress: Int?,
     ): JSONObject {
-        val percent = progress?.let { "$it%" }
+        val rightProgress = islandRightProgress(completed, progress)
         fun picture() = JSONObject().put("type", 1).put("pic", PICTURE_KEY).put("picDark", PICTURE_KEY)
         val left = JSONObject()
             .put("type", 1)
             .put("picInfo", picture())
             .put("textInfo", collapsedIslandLeftText(completed, title, speedText))
         val big = JSONObject().put("imageTextInfoLeft", left)
-        if (!completed && progress != null && percent != null) {
+        if (rightProgress != null) {
             val ring = JSONObject()
                 .put("progressInfo", JSONObject()
-                    .put("progress", progress)
+                    .put("progress", rightProgress)
                     .put("colorReach", "#3B82F6")
                     .put("colorUnReach", "#52617A")
                     .put("isCCW", false))
-                .put("textInfo", collapsedIslandText(percent))
+                .put("textInfo", collapsedIslandText("$rightProgress%"))
             big.put("progressTextInfo", ring)
         }
         return JSONObject().put("islandProperty", 1).put("islandPriority", 2)
@@ -185,6 +180,7 @@ internal object XiaomiDownloadNotification {
         putParcelable(BADGE_KEY, Icon.createWithResource(context, R.drawable.ic_island_badge_transparent))
         putParcelable(PAUSE_ICON_KEY, Icon.createWithResource(context, R.drawable.ic_island_pause_circle))
         putParcelable(PAUSE_ICON_DARK_KEY, Icon.createWithResource(context, R.drawable.ic_island_pause_circle_dark))
+        putParcelable(RESUME_ICON_KEY, Icon.createWithResource(context, R.drawable.ic_island_resume_circle))
     }
 
     /** OS3 expanded template: app icon, filename, one detail row and action button(s). */
@@ -237,28 +233,28 @@ internal object XiaomiDownloadNotification {
     internal fun actionReference(
         key: String,
         title: CharSequence?,
-        completedOpen: Boolean,
-        pauseIcon: Boolean = false,
+        style: IslandActionStyle,
     ): JSONObject {
+        val completedOpen = style == IslandActionStyle.Open
         val reference = JSONObject()
             .put("type", if (completedOpen) 2 else 0)
             .put("action", key)
             .put("clickWithCollapse", completedOpen)
-        if (completedOpen) {
-            val blue = colorHex(NotificationTint)
-            reference.put("actionTitle", title?.toString().orEmpty())
-                .put("actionBgColor", blue)
-                .put("actionBgColorDark", blue)
-                .put("actionTitleColor", "#FFFFFF")
-                .put("actionTitleColorDark", "#FFFFFF")
-        }
-        if (pauseIcon) {
-            // 暂停图标自带圆形底板，对应展开卡片右侧的圆形按钮。
-            // actionTitle 只用于系统重建按钮时的标题与无障碍描述（图标按钮不渲染文字），
-            // 显式带上可避免系统侧拿到空标题。
-            reference.put("actionTitle", title?.toString().orEmpty())
-                .put("actionIcon", PAUSE_ICON_KEY)
+        // SystemUI also uses the title as the accessible label when rebuilding icon actions.
+        if (style != IslandActionStyle.Default) reference.put("actionTitle", title?.toString().orEmpty())
+        when (style) {
+            IslandActionStyle.Open -> {
+                val blue = colorHex(NotificationTint)
+                reference.put("actionBgColor", blue)
+                    .put("actionBgColorDark", blue)
+                    .put("actionTitleColor", "#FFFFFF")
+                    .put("actionTitleColorDark", "#FFFFFF")
+            }
+            IslandActionStyle.Pause -> reference.put("actionIcon", PAUSE_ICON_KEY)
                 .put("actionIconDark", PAUSE_ICON_DARK_KEY)
+            IslandActionStyle.Resume -> reference.put("actionIcon", RESUME_ICON_KEY)
+                .put("actionIconDark", RESUME_ICON_KEY)
+            IslandActionStyle.Default -> Unit
         }
         return reference
     }

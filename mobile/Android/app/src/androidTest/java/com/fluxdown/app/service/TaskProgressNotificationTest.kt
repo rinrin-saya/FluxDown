@@ -171,7 +171,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
     fun testSuperIslandOpenActionUsesBrandBlueButtonWithoutColoringCard() {
         val key = "miui.focus.action_fluxdown_open"
         val title = context.str(R.string.mobileNotifActionOpen)
-        val action = XiaomiDownloadNotification.actionReference(key, title, completedOpen = true)
+        val action = XiaomiDownloadNotification.actionReference(key, title, IslandActionStyle.Open)
         val blue = String.format(java.util.Locale.ROOT, "#%06X", NotificationTint and 0xFFFFFF)
         assertEquals(2, action.getInt("type"))
         assertEquals(key, action.getString("action"))
@@ -187,7 +187,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
 
     fun testNonOpenActionsKeepExistingMIUIActionPayload() {
         val key = "miui.focus.action_fluxdown_pause"
-        val plain = XiaomiDownloadNotification.actionReference(key, context.str(R.string.pause), completedOpen = false)
+        val plain = XiaomiDownloadNotification.actionReference(key, context.str(R.string.pause), IslandActionStyle.Default)
         assertEquals(0, plain.getInt("type"))
         assertEquals(key, plain.getString("action"))
         assertFalse(plain.has("actionBgColor"))
@@ -197,7 +197,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertFalse(plain.has("actionIconDark"))
 
         val action = XiaomiDownloadNotification.actionReference(
-            key, context.str(R.string.pause), completedOpen = false, pauseIcon = true,
+            key, context.str(R.string.pause), IslandActionStyle.Pause,
         )
         assertEquals(0, action.getInt("type"))
         assertEquals(key, action.getString("action"))
@@ -207,6 +207,38 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertEquals(XiaomiDownloadNotification.PAUSE_ICON_DARK_KEY, action.getString("actionIconDark"))
         assertFalse(action.has("actionBgColor"))
         assertFalse(action.has("actionTitleColor"))
+    }
+
+    fun testPausedIslandUsesCircularPlayIconAndKeepsResumeLabel() {
+        val key = "miui.focus.action_fluxdown_0"
+        val title = context.str(R.string.resume)
+        val resume = XiaomiDownloadNotification.actionReference(
+            key, title, islandActionStyle(0, completed = false, paused = true),
+        )
+        val card = XiaomiDownloadNotification.expandedFocusCardContent("funbox.zip", "9 MB / 186 MB", JSONArray().put(resume))
+        assertFalse(card.has("textButton"))
+        val button = card.getJSONArray("actions").getJSONObject(0)
+        assertEquals(0, button.getInt("type"))
+        assertEquals(key, button.getString("action"))
+        assertEquals(title, button.getString("actionTitle"))
+        assertFalse(button.getBoolean("clickWithCollapse"))
+        assertFalse(button.has("actionBgColor"))
+        val pictures = XiaomiDownloadNotification.islandPictures(context)
+        for (field in listOf("actionIcon", "actionIconDark")) {
+            val icon = checkNotNull(androidx.core.os.BundleCompat.getParcelable(
+                pictures, button.getString(field), android.graphics.drawable.Icon::class.java,
+            ))
+            assertEquals(R.drawable.ic_island_resume_circle, icon.resId)
+        }
+        val drawable = checkNotNull(context.getDrawable(R.drawable.ic_island_resume_circle))
+        val bitmap = android.graphics.Bitmap.createBitmap(108, 108, android.graphics.Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0, 0, 108, 108)
+        drawable.draw(android.graphics.Canvas(bitmap))
+        assertEquals(0, android.graphics.Color.alpha(bitmap.getPixel(0, 0)))
+        assertTrue(android.graphics.Color.alpha(bitmap.getPixel(20, 54)) in 1..254)
+        assertEquals(android.graphics.Color.WHITE, bitmap.getPixel(65, 54))
+        assertEquals(android.graphics.Color.WHITE, bitmap.getPixel(45, 42))
+        assertEquals(bitmap.getPixel(20, 54), bitmap.getPixel(65, 42))
     }
 
     fun testExpandedSuperIslandUsesChatLayoutAndLauncherIconForBothIslandStates() {
@@ -281,7 +313,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertEquals("1.01 MB / 3.21 MB | 298 KB/s | 31%", downloadingDetails)
 
         val open = XiaomiDownloadNotification.actionReference(
-            "miui.focus.action_fluxdown_open", context.str(R.string.mobileNotifActionOpen), completedOpen = true,
+            "miui.focus.action_fluxdown_open", context.str(R.string.mobileNotifActionOpen), IslandActionStyle.Open,
         )
         assertEquals(2, open.getInt("type"))
         assertFalse(open.has("actionIcon"))
@@ -308,16 +340,22 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertFalse(completed.getBoolean("showHighlightColor"))
     }
 
-    fun testCompletedIslandHasNoRingAndMovesOpenToBottom() {
+    fun testCompletedBigIslandShowsFullRingAndKeepsOpenAtBottom() {
         val title = context.str(R.string.downloadCompleted)
-        val island = XiaomiDownloadNotification.collapsedIslandContent(true, title, null, 100)
-        val big = island.getJSONObject("bigIslandArea")
-        assertFalse(big.has("progressTextInfo"))
-        assertFalse(island.getJSONObject("smallIslandArea").has("combinePicInfo"))
-        assertEquals(XiaomiDownloadNotification.PICTURE_KEY,
-            island.getJSONObject("smallIslandArea").getJSONObject("picInfo").getString("pic"))
+        for (progress in listOf(100, null, 31)) {
+            val island = XiaomiDownloadNotification.collapsedIslandContent(true, title, null, progress)
+            val big = island.getJSONObject("bigIslandArea")
+            assertEquals(title, big.getJSONObject("imageTextInfoLeft").getJSONObject("textInfo").getString("title"))
+            val right = big.getJSONObject("progressTextInfo")
+            assertEquals(100, right.getJSONObject("progressInfo").getInt("progress"))
+            assertEquals("100%", right.getJSONObject("textInfo").getString("title"))
+            assertFalse(right.getJSONObject("textInfo").getBoolean("showHighlightColor"))
+            val small = island.getJSONObject("smallIslandArea")
+            assertFalse(small.has("combinePicInfo"))
+            assertEquals(XiaomiDownloadNotification.PICTURE_KEY, small.getJSONObject("picInfo").getString("pic"))
+        }
         val open = XiaomiDownloadNotification.actionReference(
-            "miui.focus.action_fluxdown_open", context.str(R.string.mobileNotifActionOpen), completedOpen = true,
+            "miui.focus.action_fluxdown_open", context.str(R.string.mobileNotifActionOpen), IslandActionStyle.Open,
         )
         val card = XiaomiDownloadNotification.expandedFocusCardContent("archive.zip", "100%", JSONArray().put(open), completed = true)
         assertFalse(card.has("actions"))
@@ -337,8 +375,14 @@ class TaskProgressNotificationTest : AndroidTestCase() {
             val left = big.getJSONObject("imageTextInfoLeft").getJSONObject("textInfo")
             assertEquals(speed, left.getString("title"))
             assertFalse(left.getBoolean("showHighlightColor"))
-            assertFalse(big.getJSONObject("progressTextInfo").getJSONObject("textInfo").getBoolean("showHighlightColor"))
+            val right = big.getJSONObject("progressTextInfo")
+            assertFalse(right.getJSONObject("textInfo").getBoolean("showHighlightColor"))
+            assertEquals("31%", right.getJSONObject("textInfo").getString("title"))
+            assertEquals(31, right.getJSONObject("progressInfo").getInt("progress"))
         }
+        val unknown = XiaomiDownloadNotification.collapsedIslandContent(false, "archive.zip", speed, null)
+        assertFalse(unknown.getJSONObject("bigIslandArea").has("progressTextInfo"))
+        assertFalse(unknown.getJSONObject("smallIslandArea").has("combinePicInfo"))
     }
 
     fun testCompletedCardKeepsFullProgressAndRequestsLivePromotion() {

@@ -69,6 +69,21 @@ class DownloadNotificationPolicyTest {
         assertFalse(retainPausedIsland(null, true))
     }
 
+    @Test fun primaryIslandActionFollowsTaskState() {
+        assertEquals(IslandActionStyle.Pause, islandActionStyle(0, completed = false, paused = false))
+        assertEquals(IslandActionStyle.Resume, islandActionStyle(0, completed = false, paused = true))
+        assertEquals(IslandActionStyle.Open, islandActionStyle(0, completed = true, paused = false))
+        assertEquals(IslandActionStyle.Default, islandActionStyle(1, completed = false, paused = true))
+        assertEquals(IslandActionStyle.Default, islandActionStyle(1, completed = true, paused = false))
+    }
+
+    @Test fun bigIslandOnlyForcesFullProgressOnCompletion() {
+        for (progress in listOf(null, 0, 31, 100)) {
+            assertEquals(progress, islandRightProgress(completed = false, progress = progress))
+            assertEquals(100, islandRightProgress(completed = true, progress = progress))
+        }
+    }
+
     @Test fun superIslandCompletionOmitsShareButOtherStylesKeepIt() {
         assertFalse(completedNotificationIncludesShare(DownloadNotificationStyle.SuperIsland))
         assertTrue(completedNotificationIncludesShare(DownloadNotificationStyle.LiveActivity))
