@@ -462,7 +462,9 @@ internal fun buildTaskProgressNotification(
             builder.addAction(android.R.drawable.ic_media_pause, context.str(R.string.pause), pause)
         }
         XiaomiDownloadNotification.apply(
-            builder, context, transfer.fraction, transfer.taskId, focusDownloadDetails(context, transfer),
+            builder, context, transfer.fraction, transfer.taskId,
+            detailText = focusDownloadDetails(context, transfer),
+            speedText = speedLabel(context, transfer.speedBps),
         )
     }
     return builder.build()

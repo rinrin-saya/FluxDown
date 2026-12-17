@@ -92,6 +92,7 @@ internal object XiaomiDownloadNotification {
         fraction: Float?,
         identity: String,
         detailText: String? = null,
+        speedText: String? = null,
     ) {
         if (style(context) != DownloadNotificationStyle.SuperIsland) return
         try {
@@ -113,7 +114,7 @@ internal object XiaomiDownloadNotification {
             val left = JSONObject()
                 .put("type", 1)
                 .put("picInfo", picture())
-                .put("textInfo", JSONObject().put("title", if (completed) title else detailText ?: title))
+                .put("textInfo", JSONObject().put("title", if (completed) title else speedText ?: title))
             val big = JSONObject().put("imageTextInfoLeft", left)
             if (progress != null && percent != null) {
                 val ring = JSONObject()
