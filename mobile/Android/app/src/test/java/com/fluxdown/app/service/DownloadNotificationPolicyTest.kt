@@ -84,6 +84,21 @@ class DownloadNotificationPolicyTest {
         }
     }
 
+    @Test fun islandFontBindsOncePerTaskAndLayout() {
+        val first = nextIslandTextState(null, hasRing = true)
+        assertEquals(IslandTextPhase.Initial, first.phase)
+        val bound = nextIslandTextState(first, hasRing = true)
+        assertEquals(IslandTextPhase.BindNarrow, bound.phase)
+        val other = nextIslandTextState(null, hasRing = false)
+        assertEquals(IslandTextPhase.Initial, other.phase)
+        val stable = nextIslandTextState(bound, hasRing = true)
+        assertEquals(IslandTextPhase.Preserve, stable.phase)
+        assertEquals(stable, nextIslandTextState(stable, hasRing = true))
+        assertEquals(IslandTextPhase.BindNarrow, nextIslandTextState(other, hasRing = false).phase)
+        assertEquals(first, nextIslandTextState(other, hasRing = true))
+        assertEquals(other, nextIslandTextState(stable, hasRing = false))
+    }
+
     @Test fun superIslandCompletionOmitsShareButOtherStylesKeepIt() {
         assertFalse(completedNotificationIncludesShare(DownloadNotificationStyle.SuperIsland))
         assertTrue(completedNotificationIncludesShare(DownloadNotificationStyle.LiveActivity))

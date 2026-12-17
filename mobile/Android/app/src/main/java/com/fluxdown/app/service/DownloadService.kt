@@ -366,17 +366,36 @@ class DownloadService : Service() {
                 currentTaskTransfer(container, activity, selected) ?: continue
             } else candidate
             val taskNotice = notice ?: newTaskProgressNotice(taskId).also { shownTasks[taskId] = it }
+            val previousText = when {
+                notice == null -> retainedIslandText(taskId)
+                notice.missingAtLastCheck -> null
+                else -> notice.islandText
+            }
             val notification = buildTaskProgressNotification(
                 this, transfer, taskNotice.rankAtMs, taskNotice.open, taskNotice.dismiss,
+                previousIslandText = previousText,
             )
             DownloadNotificationDelivery.post(this, notification, stillCurrent = {
                 shownTasks[taskId] === taskNotice && currentTaskTransfer(container, activity, transfer) != null
-            }) { notificationManager.notify(taskId, TASK_PROGRESS_ID, it) }
+            }) { posted ->
+                notificationManager.notify(taskId, TASK_PROGRESS_ID, posted)
+                taskNotice.islandText = XiaomiDownloadNotification.textState(posted)
+            }
             lastProgressPostAtMs = SystemClock.elapsedRealtime()
             taskNotice.island = notification.extras.containsKey("miui.focus.param")
             taskNotice.transfer = transfer
             taskNotice.missingAtLastCheck = false
         }
+    }
+
+    /** A paused card can outlive this service. Only look it up on the first post for this task. */
+    private fun retainedIslandText(taskId: String): IslandTextState? {
+        if (XiaomiDownloadNotification.style(this) != DownloadNotificationStyle.SuperIsland) return null
+        val retained = notificationManager.activeNotifications.firstOrNull {
+            it.id == TASK_PROGRESS_ID && it.tag == taskId && it.notification.channelId == TASK_PROGRESS_CHANNEL &&
+                it.notification.extras.getBoolean(EXTRA_PAUSED_DOWNLOAD)
+        }
+        return XiaomiDownloadNotification.textState(retained?.notification)
     }
 
     private fun newTaskProgressNotice(taskId: String): TaskProgressNotice {
@@ -401,6 +420,7 @@ class DownloadService : Service() {
     ) {
         var transfer: Transfer? = null
         var island = false
+        var islandText: IslandTextState? = null
         var missingAtLastCheck = false
 
         fun release() {
@@ -457,6 +477,7 @@ internal fun buildTaskProgressNotification(
     rankAtMs: Long,
     open: PendingIntent,
     dismiss: PendingIntent,
+    previousIslandText: IslandTextState? = null,
 ): android.app.Notification {
     val builder = progressBuilder(context, TASK_PROGRESS_CHANNEL, rankAtMs)
         .apply { applyDownloadNotificationIcon(this, context) }
@@ -481,6 +502,7 @@ internal fun buildTaskProgressNotification(
             detailText = focusDownloadDetails(context, transfer),
             speedText = if (paused) context.str(R.string.statusPaused) else focusDownloadSpeed(transfer.speedBps),
             paused = paused,
+            previousIslandText = previousIslandText,
         )
     }
     if (paused) builder.addExtras(android.os.Bundle().apply { putBoolean(EXTRA_PAUSED_DOWNLOAD, true) })
@@ -659,7 +681,9 @@ internal suspend fun syncPausedIslandNotifications(
             )
             val open = old.contentIntent ?: continue
             val dismiss = old.deleteIntent ?: continue
-            val notification = buildTaskProgressNotification(context, transfer, old.`when`, open, dismiss)
+            val notification = buildTaskProgressNotification(
+                context, transfer, old.`when`, open, dismiss, previousIslandText = XiaomiDownloadNotification.textState(old),
+            )
             DownloadNotificationDelivery.post(context, notification, stillCurrent = {
                 val latest = currentState()
                 latest.connection == com.fluxdown.core.store.Connection.Live && !latest.tasksLoading &&

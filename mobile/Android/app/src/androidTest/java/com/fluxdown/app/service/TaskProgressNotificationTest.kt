@@ -24,6 +24,7 @@ import com.fluxdown.core.model.TaskStatus
 import com.fluxdown.core.store.Transfer
 import java.io.File
 import org.json.JSONArray
+import org.json.JSONObject
 
 /** Run on API 36+ for Live Updates and on an older device for the ordinary notification fallback. */
 class TaskProgressNotificationTest : AndroidTestCase() {
@@ -338,6 +339,39 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertEquals(context.str(R.string.downloadCompleted), completed.getString("title"))
         assertTrue(completed.getBoolean("narrowFont"))
         assertFalse(completed.getBoolean("showHighlightColor"))
+    }
+
+    fun testCollapsedIslandPreservesTypefacesAcrossSpeedProgressAndStatusChanges() {
+        val paused = context.str(R.string.statusPaused)
+        val done = context.str(R.string.downloadCompleted)
+        val frames = listOf(
+            "307 KB/s" to 14, "307 KB/s" to 14, "428 KB/s" to 14, "1.57 MB/s" to 17,
+            paused to 17, "307 KB/s" to 17, "307 KB/s" to 99, done to 100,
+        )
+        var previous: IslandTextState? = null
+        for ((index, frame) in frames.withIndex()) {
+            val (label, progress) = frame
+            val completed = index == frames.lastIndex
+            val state = nextIslandTextState(previous, hasRing = true)
+            val island = XiaomiDownloadNotification.collapsedIslandContent(
+                completed, if (completed) done else "archive.zip", if (completed) null else label,
+                if (completed) null else progress, state.phase,
+            )
+            val big = JSONObject(island.toString()).getJSONObject("bigIslandArea")
+            val left = big.getJSONObject("imageTextInfoLeft").getJSONObject("textInfo")
+            assertEquals(label, left.getString("title"))
+            assertTrue(left.has("narrowFont"))
+            if (index < 2) assertTrue(left.getBoolean("narrowFont")) else assertTrue(left.isNull("narrowFont"))
+            if (index == 1) assertEquals("", left.getString("content")) else assertFalse(left.has("content"))
+            val ring = big.getJSONObject("progressTextInfo")
+            val right = ring.getJSONObject("textInfo")
+            assertEquals("$progress%", right.getString("title"))
+            assertEquals(progress, ring.getJSONObject("progressInfo").getInt("progress"))
+            assertTrue(right.has("narrowFont") && right.isNull("narrowFont"))
+            assertFalse(left.getBoolean("showHighlightColor"))
+            assertFalse(right.getBoolean("showHighlightColor"))
+            previous = state
+        }
     }
 
     fun testCompletedBigIslandShowsFullRingAndKeepsOpenAtBottom() {

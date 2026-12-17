@@ -48,3 +48,18 @@ internal fun islandActionStyle(index: Int, completed: Boolean, paused: Boolean):
 
 /** Completion is definitive even for transfers whose byte count was unknown. */
 internal fun islandRightProgress(completed: Boolean, progress: Int?): Int? = if (completed) 100 else progress
+
+/** The two text views are recreated together when the right progress module appears or disappears. */
+internal enum class IslandTextPhase { Initial, BindNarrow, Preserve }
+
+internal data class IslandTextState(val hasRing: Boolean, val phase: IslandTextPhase)
+
+/** Some SystemUI versions inflate the title after setting its font. Use the next real update to bind it. */
+internal fun nextIslandTextState(previous: IslandTextState?, hasRing: Boolean): IslandTextState {
+    val phase = when {
+        previous == null || previous.hasRing != hasRing -> IslandTextPhase.Initial
+        previous.phase == IslandTextPhase.Initial -> IslandTextPhase.BindNarrow
+        else -> IslandTextPhase.Preserve
+    }
+    return IslandTextState(hasRing, phase)
+}

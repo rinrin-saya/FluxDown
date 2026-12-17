@@ -475,6 +475,7 @@ object DownloadNotifier {
         XiaomiDownloadNotification.apply(
             builder, context, 1f, postedTag,
             completedDetailText = task?.let { focusCompletedDetails(context, it.downloadedBytes, it.totalBytes) },
+            previousIslandText = XiaomiDownloadNotification.textState(existing?.notification),
         )
         return builder.build()
     }
