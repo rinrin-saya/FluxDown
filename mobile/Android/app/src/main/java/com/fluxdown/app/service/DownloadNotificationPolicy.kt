@@ -49,17 +49,12 @@ internal fun islandActionStyle(index: Int, completed: Boolean, paused: Boolean):
 /** Completion is definitive even for transfers whose byte count was unknown. */
 internal fun islandRightProgress(completed: Boolean, progress: Int?): Int? = if (completed) 100 else progress
 
-/** The two text views are recreated together when the right progress module appears or disappears. */
-internal enum class IslandTextPhase { Initial, BindNarrow, Preserve }
+// speedText can also carry a localized pause message. Only adapt a numeric download rate.
+private val decimalIslandSpeed = Regex("""[0-9]+\.[0-9]+ [A-Za-z]+/s""")
 
-internal data class IslandTextState(val hasRing: Boolean, val phase: IslandTextPhase)
-
-/** Some SystemUI versions inflate the title after setting its font. Use the next real update to bind it. */
-internal fun nextIslandTextState(previous: IslandTextState?, hasRing: Boolean): IslandTextState {
-    val phase = when {
-        previous == null || previous.hasRing != hasRing -> IslandTextPhase.Initial
-        previous.phase == IslandTextPhase.Initial -> IslandTextPhase.BindNarrow
-        else -> IslandTextPhase.Preserve
-    }
-    return IslandTextState(hasRing, phase)
+internal fun islandLeftLabel(completed: Boolean, title: String, speedText: String?): String {
+    if (completed || speedText == null) return title
+    // Some island text views draw an ASCII decimal point like a colon. Use SMALL FULL STOP
+    // for this label only, keeping the formatter's precision, trailing zeros and unit.
+    return if (decimalIslandSpeed.matches(speedText)) speedText.replace('.', '\uFE52') else speedText
 }

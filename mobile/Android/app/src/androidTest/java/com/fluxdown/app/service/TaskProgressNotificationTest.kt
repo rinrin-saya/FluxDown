@@ -330,14 +330,14 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertTrue(focusCompletedDetails(context, downloaded = 0, total = 0).contains(context.str(R.string.unknownSize)))
     }
 
-    fun testCollapsedIslandLeftTextUsesCompactNarrowFont() {
+    fun testCollapsedIslandLeftTextKeepsTheInitialTypeface() {
         val downloading = XiaomiDownloadNotification.collapsedIslandLeftText(false, "archive.zip", "298 KB/s")
         assertEquals("298 KB/s", downloading.getString("title"))
-        assertTrue(downloading.getBoolean("narrowFont"))
+        assertTrue(downloading.has("narrowFont") && downloading.isNull("narrowFont"))
         assertFalse(downloading.getBoolean("showHighlightColor"))
         val completed = XiaomiDownloadNotification.collapsedIslandLeftText(true, context.str(R.string.downloadCompleted), null)
         assertEquals(context.str(R.string.downloadCompleted), completed.getString("title"))
-        assertTrue(completed.getBoolean("narrowFont"))
+        assertTrue(completed.has("narrowFont") && completed.isNull("narrowFont"))
         assertFalse(completed.getBoolean("showHighlightColor"))
     }
 
@@ -348,21 +348,19 @@ class TaskProgressNotificationTest : AndroidTestCase() {
             "307 KB/s" to 14, "307 KB/s" to 14, "428 KB/s" to 14, "1.57 MB/s" to 17,
             paused to 17, "307 KB/s" to 17, "307 KB/s" to 99, done to 100,
         )
-        var previous: IslandTextState? = null
         for ((index, frame) in frames.withIndex()) {
             val (label, progress) = frame
             val completed = index == frames.lastIndex
-            val state = nextIslandTextState(previous, hasRing = true)
             val island = XiaomiDownloadNotification.collapsedIslandContent(
                 completed, if (completed) done else "archive.zip", if (completed) null else label,
-                if (completed) null else progress, state.phase,
+                if (completed) null else progress,
             )
             val big = JSONObject(island.toString()).getJSONObject("bigIslandArea")
             val left = big.getJSONObject("imageTextInfoLeft").getJSONObject("textInfo")
-            assertEquals(label, left.getString("title"))
-            assertTrue(left.has("narrowFont"))
-            if (index < 2) assertTrue(left.getBoolean("narrowFont")) else assertTrue(left.isNull("narrowFont"))
-            if (index == 1) assertEquals("", left.getString("content")) else assertFalse(left.has("content"))
+            val expected = if (label == "1.57 MB/s") "1﹒57 MB/s" else label
+            assertEquals(expected, left.getString("title"))
+            assertTrue(left.has("narrowFont") && left.isNull("narrowFont"))
+            assertFalse(left.has("content"))
             val ring = big.getJSONObject("progressTextInfo")
             val right = ring.getJSONObject("textInfo")
             assertEquals("$progress%", right.getString("title"))
@@ -370,8 +368,29 @@ class TaskProgressNotificationTest : AndroidTestCase() {
             assertTrue(right.has("narrowFont") && right.isNull("narrowFont"))
             assertFalse(left.getBoolean("showHighlightColor"))
             assertFalse(right.getBoolean("showHighlightColor"))
-            previous = state
         }
+    }
+
+    fun testCollapsedFontAndDecimalSurviveProgressLayoutChanges() {
+        val speed = focusDownloadSpeed(1_646_264L)
+        val unit = Format.speedOrZero(1_646_264L).unit
+        assertEquals("1.57 $unit", speed)
+        for (progress in listOf(null, 9, 10, null, 99)) {
+            val island = XiaomiDownloadNotification.collapsedIslandContent(false, "v1.2.zip", speed, progress)
+            val big = JSONObject(island.toString()).getJSONObject("bigIslandArea")
+            val left = big.getJSONObject("imageTextInfoLeft").getJSONObject("textInfo")
+            assertEquals("1﹒57 $unit", left.getString("title"))
+            assertTrue(left.has("narrowFont") && left.isNull("narrowFont"))
+            assertFalse(left.has("content"))
+            assertEquals(progress != null, big.has("progressTextInfo"))
+            if (progress != null) {
+                val right = big.getJSONObject("progressTextInfo").getJSONObject("textInfo")
+                assertEquals("$progress%", right.getString("title"))
+                assertTrue(right.has("narrowFont") && right.isNull("narrowFont"))
+            }
+        }
+        val details = focusDownloadDetails(context, transfer().copy(speedBps = 1_646_264L))
+        assertTrue(details.contains(" | 1.57 $unit | "))
     }
 
     fun testCompletedBigIslandShowsFullRingAndKeepsOpenAtBottom() {
@@ -407,7 +426,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
             val island = XiaomiDownloadNotification.collapsedIslandContent(false, name, speed, 31)
             val big = island.getJSONObject("bigIslandArea")
             val left = big.getJSONObject("imageTextInfoLeft").getJSONObject("textInfo")
-            assertEquals(speed, left.getString("title"))
+            assertEquals("2﹒00 ${Format.speedOrZero(2048).unit}", left.getString("title"))
             assertFalse(left.getBoolean("showHighlightColor"))
             val right = big.getJSONObject("progressTextInfo")
             assertFalse(right.getJSONObject("textInfo").getBoolean("showHighlightColor"))

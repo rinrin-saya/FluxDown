@@ -20,8 +20,6 @@ import java.util.Locale
 
 internal object XiaomiDownloadNotification {
     private const val TAG = "FluxDownIsland"
-    private const val EXTRA_TEXT_PHASE = "fluxdown.islandTextPhase"
-    private const val EXTRA_TEXT_RING = "fluxdown.islandTextRing"
     internal const val PICTURE_KEY = "miui.focus.pic_fluxdown"
     /** 透明徽标：IM 图文组件会在左侧大图标右下角固定叠加一个小应用图标，用它把小的隐藏掉。 */
     internal const val BADGE_KEY = "miui.focus.pic_fluxdown_badge"
@@ -102,7 +100,6 @@ internal object XiaomiDownloadNotification {
         speedText: String? = null,
         completedDetailText: String? = null,
         paused: Boolean = false,
-        previousIslandText: IslandTextState? = null,
     ) {
         if (style(context) != DownloadNotificationStyle.SuperIsland) return
         try {
@@ -120,8 +117,7 @@ internal object XiaomiDownloadNotification {
                 actions.putParcelable(key, action)
                 references.put(actionReference(key, action.title, islandActionStyle(index, completed, paused)))
             }
-            val textState = nextIslandTextState(previousIslandText, islandRightProgress(completed, progress) != null)
-            val island = collapsedIslandContent(completed, title, speedText, progress, textState.phase)
+            val island = collapsedIslandContent(completed, title, speedText, progress)
             val params = JSONObject().put("protocol", 3).put("business", "download").put("updatable", true)
                 .put("notifyId", identity).put("orderId", identity).put("ticker", percent ?: title)
                 .put("tickerPic", PICTURE_KEY).put("tickerPicDark", PICTURE_KEY).put("aodTitle", percent ?: title).put("aodPic", PICTURE_KEY)
@@ -137,34 +133,22 @@ internal object XiaomiDownloadNotification {
             expanded.optJSONArray("textButton")?.let { params.put("textButton", it) }
             builder.setOngoing(true).addExtras(Bundle().apply {
                 putString("miui.focus.param", JSONObject().put("param_v2", params).toString())
-                putString(EXTRA_TEXT_PHASE, textState.phase.name)
-                putBoolean(EXTRA_TEXT_RING, textState.hasRing)
                 putBundle("miui.focus.pics", pictures)
                 putBundle("miui.focus.actions", actions)
             })
         } catch (e: Exception) { Log.w(TAG, "Cannot build Xiaomi download template; keeping native notification", e) }
     }
 
-    /** Keep the phase on the posted card so pause/resume can survive service recreation. */
-    internal fun textState(notification: Notification?): IslandTextState? {
-        val extras = notification?.extras ?: return null
-        if (!extras.containsKey("miui.focus.param") || !extras.containsKey(EXTRA_TEXT_RING)) return null
-        val name = extras.getString(EXTRA_TEXT_PHASE) ?: return null
-        val phase = IslandTextPhase.entries.firstOrNull { it.name == name } ?: return null
-        return IslandTextState(extras.getBoolean(EXTRA_TEXT_RING), phase)
-    }
-
     /** The big island keeps its right-side ring on completion. The small island returns to the app icon. */
     internal fun collapsedIslandContent(
         completed: Boolean, title: String, speedText: String?, progress: Int?,
-        phase: IslandTextPhase = IslandTextPhase.Initial,
     ): JSONObject {
         val rightProgress = islandRightProgress(completed, progress)
         fun picture() = JSONObject().put("type", 1).put("pic", PICTURE_KEY).put("picDark", PICTURE_KEY)
         val left = JSONObject()
             .put("type", 1)
             .put("picInfo", picture())
-            .put("textInfo", collapsedIslandLeftText(completed, title, speedText, phase))
+            .put("textInfo", collapsedIslandLeftText(completed, title, speedText))
         val big = JSONObject().put("imageTextInfoLeft", left)
         if (rightProgress != null) {
             val ring = JSONObject()
@@ -173,7 +157,7 @@ internal object XiaomiDownloadNotification {
                     .put("colorReach", "#3B82F6")
                     .put("colorUnReach", "#52617A")
                     .put("isCCW", false))
-                .put("textInfo", collapsedIslandText("$rightProgress%", requestNarrow = false))
+                .put("textInfo", collapsedIslandText("$rightProgress%"))
             big.put("progressTextInfo", ring)
         }
         return JSONObject().put("islandProperty", 1).put("islandPriority", 2)
@@ -235,22 +219,14 @@ internal object XiaomiDownloadNotification {
         title to (detailText ?: body)
     }
 
-    internal fun collapsedIslandLeftText(
-        completed: Boolean, title: String, speedText: String?, phase: IslandTextPhase = IslandTextPhase.Initial,
-    ): JSONObject {
-        val label = if (completed) title else speedText ?: title
-        return collapsedIslandText(label, requestNarrow = phase != IslandTextPhase.Preserve).apply {
-            // An empty suffix can trigger the first rebind even if the formatted speed hasn't changed.
-            // It has no visible text and doesn't require an extra notification.
-            if (phase == IslandTextPhase.BindNarrow) put("content", "")
-        }
-    }
+    internal fun collapsedIslandLeftText(completed: Boolean, title: String, speedText: String?): JSONObject =
+        collapsedIslandText(islandLeftLabel(completed, title, speedText))
 
-    // On compatible HyperOS builds explicit null skips setTypeface. Omitting the key defaults to
-    // false, which selects a different font. Preserve the ring label's original face throughout.
-    private fun collapsedIslandText(title: String, requestNarrow: Boolean): JSONObject = JSONObject()
+    // Explicit null keeps the initial light face on compatible HyperOS builds. Omitting the key
+    // defaults to false and can switch to demibold when either side is updated.
+    private fun collapsedIslandText(title: String): JSONObject = JSONObject()
         .put("title", title)
-        .put("narrowFont", if (requestNarrow) true else JSONObject.NULL)
+        .put("narrowFont", JSONObject.NULL)
         .put("showHighlightColor", false)
 
     /** Apply the accent fill only to the completed Super Island Open text button. */
