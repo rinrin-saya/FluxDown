@@ -486,10 +486,10 @@ internal fun focusDownloadDetails(context: Context, transfer: Transfer): String 
     ).joinToString(" | ")
 }
 
-/** 完成态展开卡片沿用下载中版式的摘要行：总大小 | 100%。 */
+/** 完成态展开卡片沿用下载中版式的摘要行：已下 / 总量 | 100%（与下载中同一行格式）。 */
 internal fun focusCompletedDetails(context: Context, downloaded: Long, total: Long): String =
     listOf(
-        if (total > 0) Format.bytes(total).toString()
+        if (total > 0) sizeLabel(downloaded, total)
         else "${Format.bytes(downloaded)} / ${context.str(R.string.unknownSize)}",
         "100%",
     ).joinToString(" | ")

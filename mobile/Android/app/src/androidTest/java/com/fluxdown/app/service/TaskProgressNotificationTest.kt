@@ -286,7 +286,10 @@ class TaskProgressNotificationTest : AndroidTestCase() {
     }
 
     fun testCompletedDetailLineShowsTotalSizeAndFullPercentage() {
-        val expected = listOf(Format.bytes(100).toString(), "100%").joinToString(" | ")
+        val expected = listOf(
+            Format.bytes(100).toString() + " / " + Format.bytes(100),
+            "100%",
+        ).joinToString(" | ")
         assertEquals(expected, focusCompletedDetails(context, downloaded = 100, total = 100))
         assertTrue(focusCompletedDetails(context, downloaded = 0, total = 0).contains(context.str(R.string.unknownSize)))
     }
