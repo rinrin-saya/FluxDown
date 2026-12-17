@@ -405,15 +405,17 @@ object DownloadNotifier {
      */
     private fun addFileActions(
         builder: NotificationCompat.Builder, context: Context, hostId: String, task: Task,
-        code: Int, identity: Uri, notificationTag: String, notificationId: Int,
+        code: Int, identity: Uri, notificationTag: String, notificationId: Int, includeShare: Boolean = true,
     ) {
         val targets = completedDownloadFileIntents(context, hostId, task) ?: return
         builder.addAction(0, context.str(R.string.mobileNotifActionOpen), CompletedNotificationActivity.pending(
             context, targets.open, code, identity, NotificationIntents.ACTION_OPEN_FILE, notificationTag, notificationId,
         ))
-        builder.addAction(0, context.str(R.string.mobileNotifActionShare), CompletedNotificationActivity.pending(
-            context, targets.share, code, identity, NotificationIntents.ACTION_SHARE, notificationTag, notificationId,
-        ))
+        if (includeShare) {
+            builder.addAction(0, context.str(R.string.mobileNotifActionShare), CompletedNotificationActivity.pending(
+                context, targets.share, code, identity, NotificationIntents.ACTION_SHARE, notificationTag, notificationId,
+            ))
+        }
     }
 
     /** The completed card remains eligible for promotion until the user taps or dismisses it. */
@@ -447,11 +449,17 @@ object DownloadNotifier {
             .setContentIntent(NotificationIntents.pending(context, hostId, taskId, code, identity, completedTag = postedTag, completedId = postedId))
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-        if (XiaomiDownloadNotification.usesLiveActivity(context)) {
+        if (XiaomiDownloadNotification.usesLiveActivity(context, completed = true)) {
             builder.setProgress(PROGRESS_MAX, PROGRESS_MAX, false).setSubText("100%")
             applyDownloadProgressStyle(builder, fraction = 1f, ongoing = true)
         }
-        if (withActions && task != null) addFileActions(builder, context, hostId, task, code, identity, postedTag, postedId)
+        if (withActions && task != null) {
+            val style = XiaomiDownloadNotification.style(context)
+            addFileActions(
+                builder, context, hostId, task, code, identity, postedTag, postedId,
+                includeShare = completedNotificationIncludesShare(style),
+            )
+        }
         XiaomiDownloadNotification.apply(builder, context, 1f, postedTag)
         return builder.build()
     }

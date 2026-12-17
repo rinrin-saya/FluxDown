@@ -60,4 +60,22 @@ class DownloadNotificationPolicyTest {
         assertTrue(shouldUseLiveActivity(NotificationStyleChoice.SuperIsland, DownloadNotificationStyle.LiveActivity, true))
         assertFalse(shouldUseLiveActivity(NotificationStyleChoice.LiveActivity, DownloadNotificationStyle.Ordinary, false))
     }
+
+    @Test fun completedSuperIslandCardUsesLiveActivityWhenSupportedButKeepsIslandFallback() {
+        assertFalse(shouldUseLiveActivity(
+            NotificationStyleChoice.SuperIsland, DownloadNotificationStyle.SuperIsland, true, completed = false,
+        ))
+        assertTrue(shouldUseLiveActivity(
+            NotificationStyleChoice.SuperIsland, DownloadNotificationStyle.SuperIsland, true, completed = true,
+        ))
+        assertFalse(shouldUseLiveActivity(
+            NotificationStyleChoice.SuperIsland, DownloadNotificationStyle.SuperIsland, false, completed = true,
+        ))
+    }
+
+    @Test fun superIslandCompletionOmitsShareButOtherStylesKeepIt() {
+        assertFalse(completedNotificationIncludesShare(DownloadNotificationStyle.SuperIsland))
+        assertTrue(completedNotificationIncludesShare(DownloadNotificationStyle.LiveActivity))
+        assertTrue(completedNotificationIncludesShare(DownloadNotificationStyle.Ordinary))
+    }
 }

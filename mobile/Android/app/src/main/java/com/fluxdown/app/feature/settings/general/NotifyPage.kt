@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -21,6 +23,8 @@ import com.fluxdown.app.data.NotificationStyleChoice
 import com.fluxdown.app.feature.settings.SettingRowBox
 import com.fluxdown.app.feature.settings.SettingsCtx
 import com.fluxdown.app.feature.settings.SettingsEntry
+import com.fluxdown.app.feature.settings.PickerSheetHost
+import com.fluxdown.app.feature.settings.PickerSpec
 import com.fluxdown.app.feature.settings.SettingsPageFrame
 import com.fluxdown.app.feature.settings.SettingsSearchContext
 import com.fluxdown.app.feature.settings.flowItem
@@ -40,9 +44,8 @@ import com.fluxdown.app.service.NotifyAuthorization
 import com.fluxdown.core.protocol.SettingsForm
 import com.fluxdown.fluxui.controls.FluxActionRow
 import com.fluxdown.fluxui.controls.FluxListRow
-import com.fluxdown.fluxui.controls.FluxRadioRow
+import com.fluxdown.fluxui.controls.SelectOption
 import com.fluxdown.fluxui.controls.FluxSectionFoot
-import com.fluxdown.fluxui.controls.FluxSwitchRow
 import com.fluxdown.fluxui.controls.GlassSection
 import com.fluxdown.fluxui.controls.GlassSectionScope
 import com.fluxdown.fluxui.controls.Tone
@@ -73,11 +76,7 @@ private object NotifyIds {
     const val ITEM_PERMISSION = "permission"
     const val ITEM_SYSTEM = "system"
     const val ITEM_STYLE = "notificationStyle"
-    const val SHIZUKU = "notify.shizuku"
-    const val LSPOSED = "notify.lsposed"
-    const val STYLE_STANDARD = "notify.style.standard"
-    const val STYLE_LIVE_ACTIVITY = "notify.style.liveActivity"
-    const val STYLE_SUPER_ISLAND = "notify.style.superIsland"
+    const val STYLE = "notify.style"
     const val ITEM_SILENT = "silent"
     const val ITEM_WEBHOOK = "webhook"
 }
@@ -94,7 +93,8 @@ internal fun NotifyPage() {
     val nav = LocalNavigator.current
     val context = LocalContext.current
     val overlays = LocalFluxOverlays.current
-    val ctx = rememberSettingsCtx(openPicker = {})
+    val stylePicker = remember { mutableStateOf<PickerSpec?>(null) }
+    val ctx = rememberSettingsCtx(openPicker = { stylePicker.value = it })
     val gate = rememberFlowInGate()
     val device = DeviceSettings.of(context)
     val container = LocalAppContainer.current
@@ -108,6 +108,36 @@ internal fun NotifyPage() {
     }
     val selectedStyle = remember(device.notificationStyleChoice, styleRevision.value) {
         XiaomiDownloadNotification.selectedStyleChoice(context)
+    }
+    val styleOptions = listOf(
+        SelectOption(
+            NotificationStyleChoice.Standard.wireValue,
+            str(R.string.mobileNotifStyleStandard),
+            str(R.string.mobileNotifStyleStandardDesc),
+        ),
+        SelectOption(
+            NotificationStyleChoice.LiveActivity.wireValue,
+            str(R.string.mobileNotifStyleLiveActivity),
+            str(R.string.mobileNotifStyleLiveActivityDesc),
+        ),
+        SelectOption(
+            NotificationStyleChoice.SuperIsland.wireValue,
+            str(R.string.mobileNotifStyleSuperIsland),
+            str(R.string.mobileNotifStyleSuperIslandDesc),
+        ),
+    )
+    val selectedStyleOption = styleOptions.first { it.value == selectedStyle.wireValue }
+
+    fun selectStyle(value: String) {
+        val choice = NotificationStyleChoice.fromWire(value) ?: return
+        device.updateNotificationStyleChoice(choice)
+        if (choice == NotificationStyleChoice.SuperIsland && device.notificationMethod == "none") {
+            device.updateNotificationMethod("shizuku")
+        }
+        refreshDownloadStyle()
+        if (choice == NotificationStyleChoice.SuperIsland && device.notificationMethod == "shizuku") {
+            IslandAccess.requestShizuku { refreshDownloadStyle() }
+        }
     }
     val authorization = DownloadNotifier.authorization
     val noApp = str(R.string.mobileNoSettingsApp)
@@ -129,7 +159,8 @@ internal fun NotifyPage() {
         }
     }
 
-    SettingsPageFrame(title = str(R.string.settingsCatNotify), onBack = { nav.pop() }) {
+    Box(Modifier.fillMaxSize()) {
+        SettingsPageFrame(title = str(R.string.settingsCatNotify), onBack = { nav.pop() }) {
         var index = 0
         if (ctx.readOnly) {
             flowItem(index++, gate, "banner") {
@@ -172,65 +203,21 @@ internal fun NotifyPage() {
         flowItem(index++, gate, NotifyIds.ITEM_STYLE) {
             GlassSection(title = str(R.string.mobileNotifStyle)) {
                 row {
-                    SettingRowBox(ctx, NotifyIds.STYLE_STANDARD, null) {
-                        FluxRadioRow(
-                            title = str(R.string.mobileNotifStyleStandard),
-                            subtitle = str(R.string.mobileNotifStyleStandardDesc),
-                            selected = selectedStyle == NotificationStyleChoice.Standard,
-                            onSelect = {
-                                device.updateNotificationStyleChoice(NotificationStyleChoice.Standard)
-                                refreshDownloadStyle()
-                            },
-                        )
-                    }
-                }
-                row {
-                    SettingRowBox(ctx, NotifyIds.STYLE_LIVE_ACTIVITY, null) {
-                        FluxRadioRow(
-                            title = str(R.string.mobileNotifStyleLiveActivity),
-                            subtitle = str(R.string.mobileNotifStyleLiveActivityDesc),
-                            selected = selectedStyle == NotificationStyleChoice.LiveActivity,
-                            onSelect = {
-                                device.updateNotificationStyleChoice(NotificationStyleChoice.LiveActivity)
-                                refreshDownloadStyle()
-                            },
-                        )
-                    }
-                }
-                row {
-                    SettingRowBox(ctx, NotifyIds.STYLE_SUPER_ISLAND, null) {
-                        FluxRadioRow(
-                            title = str(R.string.mobileNotifStyleSuperIsland),
-                            subtitle = str(R.string.mobileNotifStyleSuperIslandDesc),
-                            selected = selectedStyle == NotificationStyleChoice.SuperIsland,
-                            onSelect = {
-                                device.updateNotificationStyleChoice(NotificationStyleChoice.SuperIsland)
-                                refreshDownloadStyle()
-                            },
-                        )
-                    }
-                }
-                row {
-                    SettingRowBox(ctx, NotifyIds.SHIZUKU, null) {
-                        FluxSwitchRow(
-                            title = "Shizuku",
-                            checked = device.notificationMethod == "shizuku",
-                            onCheckedChange = { on ->
-                                device.updateNotificationMethod(if (on) "shizuku" else "none")
-                                refreshDownloadStyle()
-                                if (on) IslandAccess.requestShizuku { refreshDownloadStyle() }
-                            },
-                        )
-                    }
-                }
-                row {
-                    SettingRowBox(ctx, NotifyIds.LSPOSED, null) {
-                        FluxSwitchRow(
-                            title = "LSPosed",
-                            checked = device.notificationMethod == "lsposed",
-                            onCheckedChange = { on ->
-                                device.updateNotificationMethod(if (on) "lsposed" else "none")
-                                refreshDownloadStyle()
+                    SettingRowBox(ctx, NotifyIds.STYLE, null) {
+                        FluxListRow(
+                            title = str(R.string.mobileNotifStyle),
+                            subtitle = selectedStyleOption.hint,
+                            value = selectedStyleOption.label,
+                            chevron = true,
+                            onClick = {
+                                ctx.openPicker(
+                                    PickerSpec(
+                                        title = str(R.string.mobileNotifStyle),
+                                        options = styleOptions,
+                                        selected = selectedStyle.wireValue,
+                                        onSelect = ::selectStyle,
+                                    ),
+                                )
                             },
                         )
                     }
@@ -296,6 +283,8 @@ internal fun NotifyPage() {
         flowItem(index++, gate, "legend") {
             FluxSectionFoot(str(R.string.settingsSyncLegend))
         }
+        }
+        PickerSheetHost(stylePicker.value) { stylePicker.value = null }
     }
 }
 
@@ -355,11 +344,7 @@ internal fun notifySearchEntries(ctx: SettingsSearchContext): List<SettingsEntry
     val silent = ctx.crumb(R.string.settingsCatNotify, R.string.silentDownload)
     return buildList {
         add(ctx.entry(NotifyIds.PERMISSION, page, NotifyIds.ITEM_PERMISSION, R.string.mobileNotifPermTitle, R.string.mobileNotifPermAskDetail, name, icon))
-        add(ctx.entry(NotifyIds.SHIZUKU, page, NotifyIds.ITEM_STYLE, R.string.mobileNotifShizuku, R.string.mobileNotifStyle, name, icon))
-        add(ctx.entry(NotifyIds.STYLE_STANDARD, page, NotifyIds.ITEM_STYLE, R.string.mobileNotifStyleStandard, R.string.mobileNotifStyleStandardDesc, name, icon))
-        add(ctx.entry(NotifyIds.STYLE_LIVE_ACTIVITY, page, NotifyIds.ITEM_STYLE, R.string.mobileNotifStyleLiveActivity, R.string.mobileNotifStyleLiveActivityDesc, name, icon))
-        add(ctx.entry(NotifyIds.STYLE_SUPER_ISLAND, page, NotifyIds.ITEM_STYLE, R.string.mobileNotifStyleSuperIsland, R.string.mobileNotifStyleSuperIslandDesc, name, icon))
-        add(ctx.entry(NotifyIds.LSPOSED, page, NotifyIds.ITEM_STYLE, R.string.mobileNotifLsposed, R.string.mobileNotifStyle, name, icon))
+        add(ctx.entry(NotifyIds.STYLE, page, NotifyIds.ITEM_STYLE, R.string.mobileNotifStyle, null, name, icon))
         add(ctx.entry(NotifyIds.COMPLETE, page, NotifyIds.ITEM_SYSTEM, R.string.notifyOnComplete, R.string.notifyOnCompleteDesc, system, icon))
         add(ctx.entry(NotifyIds.ACTIONS, page, NotifyIds.ITEM_SYSTEM, R.string.mobileNotifActions, R.string.mobileNotifActionsDescAndroid, system, icon))
         add(ctx.entry(NotifyIds.FAILURE, page, NotifyIds.ITEM_SYSTEM, R.string.mobileNotifOnFailure, R.string.mobileNotifOnFailureDesc, system, icon))

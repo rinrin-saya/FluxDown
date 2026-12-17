@@ -25,5 +25,11 @@ internal fun shouldUseLiveActivity(
     preferred: NotificationStyleChoice?,
     resolved: DownloadNotificationStyle,
     liveActivityAvailable: Boolean,
+    completed: Boolean = false,
 ): Boolean = liveActivityAvailable &&
-    (preferred == null || resolved == DownloadNotificationStyle.LiveActivity)
+    (preferred == null || resolved == DownloadNotificationStyle.LiveActivity ||
+        (completed && preferred == NotificationStyleChoice.SuperIsland && resolved == DownloadNotificationStyle.SuperIsland))
+
+/** Share remains available everywhere except the dedicated Super Island completion card. */
+internal fun completedNotificationIncludesShare(style: DownloadNotificationStyle): Boolean =
+    style != DownloadNotificationStyle.SuperIsland

@@ -31,6 +31,7 @@ import com.fluxdown.core.model.TaskStatus
 import com.fluxdown.core.protocol.preferences
 import com.fluxdown.core.store.Transfer
 import com.fluxdown.core.store.TransferSummary
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,6 +49,8 @@ private const val NOTIFICATION_ID = 1001
 internal const val TASK_PROGRESS_CHANNEL = "fluxdown_task_progress"
 internal const val TASK_PROGRESS_ID = 1002
 private const val ACTION_DISMISS_TASK_PROGRESS = "com.fluxdown.app.action.DISMISS_TASK_PROGRESS"
+private const val ACTION_PAUSE_TASK_PROGRESS = "com.fluxdown.app.action.PAUSE_TASK_PROGRESS"
+private const val EXTRA_PROGRESS_TASK_ID = "com.fluxdown.app.extra.PROGRESS_TASK_ID"
 private const val ACTION_TASK_PROGRESS_PERMISSION_RESULT = "com.fluxdown.app.action.TASK_PROGRESS_PERMISSION_RESULT"
 
 /** 汇总通知两轮更新之间至少间隔 1 秒。 */
@@ -152,6 +155,10 @@ class DownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
         val container = (application as FluxApplication).container
+        if (intent?.action == ACTION_PAUSE_TASK_PROGRESS) {
+            val taskId = intent.getStringExtra(EXTRA_PROGRESS_TASK_ID).orEmpty()
+            if (taskId.isNotEmpty()) pauseProgressTask(container, taskId)
+        }
         taskProgressAllowed = null
         if (!foreground) {
             // 首次 startForegroundService 必须立即进入前台；卡片仍走错峰发布。
@@ -170,6 +177,19 @@ class DownloadService : Service() {
         watcher?.cancel()
         watcher = scope.launch { watch(container) }
         return START_NOT_STICKY
+    }
+
+    private fun pauseProgressTask(container: AppContainer, taskId: String) {
+        scope.launch {
+            if (container.localState.value.task(taskId)?.status != TaskStatus.Downloading) return@launch
+            try {
+                container.withLocalSession { it.pause(taskId) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "progress notification pause failed: " + e.javaClass.simpleName, e)
+            }
+        }
     }
 
     private suspend fun watch(container: AppContainer) {
@@ -404,6 +424,17 @@ class DownloadService : Service() {
     }
 }
 
+private fun progressPausePendingIntent(context: Context, taskId: String): PendingIntent {
+    val identity = Uri.Builder().scheme("fluxdown").authority("task-progress-pause").appendPath(taskId).build()
+    val intent = Intent(context, DownloadService::class.java)
+        .setAction(ACTION_PAUSE_TASK_PROGRESS)
+        .setData(identity)
+        .putExtra(EXTRA_PROGRESS_TASK_ID, taskId)
+    return PendingIntent.getForegroundService(
+        context, identity.toString().hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+}
+
 /**
  * Android 16+ task cards use Live Updates. Keep promotion on the dismissible task card so a dismissed
  * task cannot reappear as a promoted foreground summary. The system controls promotion and demotion.
@@ -421,11 +452,16 @@ internal fun buildTaskProgressNotification(
         .setContentIntent(open)
         .setDeleteIntent(dismiss)
     showTransfer(context, builder, transfer)
+    val notificationStyle = XiaomiDownloadNotification.style(context)
     if (XiaomiDownloadNotification.usesLiveActivity(context) && transfer.status == TaskStatus.Downloading) {
         applyDownloadProgressStyle(builder, transfer.fraction, ongoing = true)
     }
     if (transfer.status == TaskStatus.Downloading) {
-        XiaomiDownloadNotification.apply(builder, context, transfer.fraction, transfer.taskId)
+        if (notificationStyle == DownloadNotificationStyle.SuperIsland) {
+            val pause = progressPausePendingIntent(context, transfer.taskId)
+            builder.addAction(android.R.drawable.ic_media_pause, context.str(R.string.pause), pause)
+        }
+        XiaomiDownloadNotification.apply(builder, context, transfer.fraction, transfer.taskId, speedLabel(context, transfer.speedBps))
     }
     return builder.build()
 }

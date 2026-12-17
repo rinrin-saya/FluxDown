@@ -41,8 +41,10 @@ class DeviceSettings private constructor(private val prefs: SharedPreferences) {
         notificationMethod = method
     }
 
-    internal fun updateNotificationStyleChoice(style: NotificationStyleChoice) {
-        prefs.edit().putString(KEY_NOTIFICATION_STYLE, style.wireValue).apply()
+    internal fun updateNotificationStyleChoice(style: NotificationStyleChoice?) {
+        prefs.edit().apply {
+            if (style == null) remove(KEY_NOTIFICATION_STYLE) else putString(KEY_NOTIFICATION_STYLE, style.wireValue)
+        }.apply()
         notificationStyleChoice = style
     }
 

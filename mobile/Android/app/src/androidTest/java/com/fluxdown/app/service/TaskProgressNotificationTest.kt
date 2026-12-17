@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import com.fluxdown.app.HomeActivity
 import com.fluxdown.app.R
 import com.fluxdown.app.data.DeviceSettings
+import com.fluxdown.app.data.NotificationStyleChoice
 import com.fluxdown.app.i18n.str
 import com.fluxdown.core.format.Format
 import com.fluxdown.core.model.HlsFragmentProgress
@@ -26,15 +27,21 @@ import java.io.File
 /** Run on API 36+ for Live Updates and on an older device for the ordinary notification fallback. */
 class TaskProgressNotificationTest : AndroidTestCase() {
     private var previousMethod = "none"
+    private var previousStyle: NotificationStyleChoice? = null
 
     override fun setUp() {
         super.setUp()
-        previousMethod = DeviceSettings.of(context).notificationMethod
-        DeviceSettings.of(context).updateNotificationMethod("none")
+        val settings = DeviceSettings.of(context)
+        previousMethod = settings.notificationMethod
+        previousStyle = settings.notificationStyleChoice
+        settings.updateNotificationMethod("none")
+        settings.updateNotificationStyleChoice(NotificationStyleChoice.LiveActivity)
     }
 
     override fun tearDown() {
-        DeviceSettings.of(context).updateNotificationMethod(previousMethod)
+        val settings = DeviceSettings.of(context)
+        settings.updateNotificationMethod(previousMethod)
+        settings.updateNotificationStyleChoice(previousStyle)
         super.tearDown()
     }
 

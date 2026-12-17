@@ -16,6 +16,7 @@ import com.fluxdown.app.data.DeviceSettings
 import com.fluxdown.app.data.NotificationStyleChoice
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 internal object XiaomiDownloadNotification {
     private const val TAG = "FluxDownIsland"
@@ -70,10 +71,11 @@ internal object XiaomiDownloadNotification {
     }
 
     /** In automatic mode the old combined native Live Updates + Xiaomi enhancement remains unchanged. */
-    fun usesLiveActivity(context: Context): Boolean {
+    fun usesLiveActivity(context: Context, completed: Boolean = false): Boolean {
         val preferred = DeviceSettings.of(context).notificationStyleChoice
+        val resolved = style(context)
         val available = supportsLiveActivity(context)
-        return shouldUseLiveActivity(preferred, style(context), available)
+        return shouldUseLiveActivity(preferred, resolved, available, completed)
     }
 
     /** Show the active automatic style as selected until an explicit preference is saved. */
@@ -84,14 +86,22 @@ internal object XiaomiDownloadNotification {
             DownloadNotificationStyle.Ordinary -> NotificationStyleChoice.Standard
         }
 
-    fun apply(builder: NotificationCompat.Builder, context: Context, fraction: Float?, identity: String) {
+    fun apply(
+        builder: NotificationCompat.Builder,
+        context: Context,
+        fraction: Float?,
+        identity: String,
+        speedText: String? = null,
+    ) {
         if (style(context) != DownloadNotificationStyle.SuperIsland) return
         try {
             val notification = builder.build()
             val title = notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
             val body = notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
-            val percent = fraction?.let { "${(it.coerceIn(0f, 1f) * 100).toInt()}%" }
-            val pictures = Bundle().apply { putParcelable(PICTURE, Icon.createWithResource(context, R.mipmap.ic_launcher)) }
+            val progress = fraction?.coerceIn(0f, 1f)?.times(100)?.toInt()
+            val percent = progress?.let { "$it%" }
+            val completed = progress == 100
+            val pictures = Bundle().apply { putParcelable(PICTURE, Icon.createWithResource(context, R.drawable.ic_island_download)) }
             val actions = Bundle()
             val references = JSONArray()
             notification.actions.orEmpty().forEachIndexed { index, action ->
@@ -100,21 +110,48 @@ internal object XiaomiDownloadNotification {
                 references.put(JSONObject().put("type", 1).put("action", key))
             }
             fun picture() = JSONObject().put("type", 1).put("pic", PICTURE)
-            val base = JSONObject().put("type", 1).put("title", title).put("content", body).put("picFunction", PICTURE)
-            val big = JSONObject()
-                .put("imageTextInfoLeft", JSONObject().put("type", 1).put("picInfo", picture())
-                    .put("textInfo", JSONObject().put("title", title)))
-            if (percent != null) big.put("textInfo", JSONObject().put("title", percent))
+            val left = JSONObject()
+                .put("type", 1)
+                .put("picInfo", picture())
+                .put("textInfo", JSONObject().put("title", if (completed) title else speedText ?: title))
+            val big = JSONObject().put("imageTextInfoLeft", left)
+            if (progress != null && percent != null) {
+                val ring = JSONObject()
+                    .put("progressInfo", JSONObject()
+                        .put("progress", progress)
+                        .put("colorReach", "#3B82F6")
+                        .put("colorUnReach", "#52617A")
+                        .put("isCCW", false))
+                    .put("textInfo", JSONObject().put("title", percent).put("showHighlightColor", true))
+                big.put("progressTextInfo", ring)
+            }
             val island = JSONObject().put("islandProperty", 1).put("islandPriority", 2)
-                .put("bigIslandArea", big).put("smallIslandArea", JSONObject().put("picInfo", picture()))
+                .put("bigIslandArea", big)
+                .put("smallIslandArea", if (progress != null) {
+                    JSONObject().put("combinePicInfo", JSONObject()
+                        .put("picInfo", picture())
+                        .put("progressInfo", JSONObject()
+                            .put("progress", progress)
+                            .put("colorReach", "#3B82F6")
+                            .put("colorUnReach", "#52617A")
+                            .put("isCCW", false)))
+                } else {
+                    JSONObject().put("picInfo", picture())
+                })
+            val base = JSONObject().put("type", 1).put("title", title).put("content", body).put("picFunction", PICTURE)
             val params = JSONObject().put("protocol", 3).put("business", "download").put("updatable", true)
                 .put("notifyId", identity).put("orderId", identity).put("ticker", percent ?: title)
                 .put("tickerPic", PICTURE).put("tickerPicDark", PICTURE).put("aodTitle", percent ?: title).put("aodPic", PICTURE)
                 .put("isShowNotification", true).put("enableFloat", false).put("islandFirstFloat", false)
                 .put("baseInfo", base).put("param_island", island)
-            if (fraction != null) {
+            if (progress != null) {
                 params.put("multiProgressInfo", JSONObject().put("title", percent).put("points", 4)
-                    .put("progress", (fraction.coerceIn(0f, 1f) * 100).toInt()).put("color", "#3B82F6"))
+                    .put("progress", progress).put("color", "#3B82F6"))
+            }
+            if (completed) {
+                val blue = colorHex(NotificationTint)
+                base.put("colorTitle", "#FFFFFF").put("colorContent", "#EAF2FF")
+                params.put("bgInfo", JSONObject().put("type", 1).put("colorBg", blue))
             }
             if (references.length() > 0) params.put("actions", references)
             builder.setOngoing(true).addExtras(Bundle().apply {
@@ -124,6 +161,9 @@ internal object XiaomiDownloadNotification {
             })
         } catch (e: Exception) { Log.w(TAG, "Cannot build Xiaomi download template; keeping native notification", e) }
     }
+
+    private fun colorHex(color: Int): String = String.format(Locale.ROOT, "#%06X", color and 0xFFFFFF)
+
 }
 
 internal fun supportsLiveActivity(context: Context): Boolean = Build.VERSION.SDK_INT >= 36 &&
