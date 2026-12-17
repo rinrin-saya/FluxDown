@@ -46,6 +46,7 @@ import com.fluxdown.fluxui.controls.FluxActionRow
 import com.fluxdown.fluxui.controls.FluxListRow
 import com.fluxdown.fluxui.controls.SelectOption
 import com.fluxdown.fluxui.controls.FluxSectionFoot
+import com.fluxdown.fluxui.controls.FluxSwitchRow
 import com.fluxdown.fluxui.controls.GlassSection
 import com.fluxdown.fluxui.controls.GlassSectionScope
 import com.fluxdown.fluxui.controls.Tone
@@ -127,6 +128,7 @@ internal fun NotifyPage() {
         ),
     )
     val selectedStyleOption = styleOptions.first { it.value == selectedStyle.wireValue }
+    val styleTitle = str(R.string.mobileNotifStyle)
 
     fun selectStyle(value: String) {
         val choice = NotificationStyleChoice.fromWire(value) ?: return
@@ -212,7 +214,7 @@ internal fun NotifyPage() {
                             onClick = {
                                 ctx.openPicker(
                                     PickerSpec(
-                                        title = str(R.string.mobileNotifStyle),
+                                        title = styleTitle,
                                         options = styleOptions,
                                         selected = selectedStyle.wireValue,
                                         onSelect = ::selectStyle,

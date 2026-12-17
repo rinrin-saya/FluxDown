@@ -100,14 +100,14 @@ internal object XiaomiDownloadNotification {
             val body = notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
             val progress = fraction?.coerceIn(0f, 1f)?.times(100)?.toInt()
             val percent = progress?.let { "$it%" }
-            val completed = progress == 100
+            val completed = notification.extras.getBoolean(EXTRA_COMPLETED_DOWNLOAD)
             val pictures = Bundle().apply { putParcelable(PICTURE, Icon.createWithResource(context, R.drawable.ic_island_download)) }
             val actions = Bundle()
             val references = JSONArray()
             notification.actions.orEmpty().forEachIndexed { index, action ->
                 val key = "miui.focus.action_fluxdown_$index"
                 actions.putParcelable(key, action)
-                references.put(JSONObject().put("type", 1).put("action", key))
+                references.put(actionReference(key, action.title, completedOpen = completed && index == 0))
             }
             fun picture() = JSONObject().put("type", 1).put("pic", PICTURE)
             val left = JSONObject()
@@ -148,11 +148,6 @@ internal object XiaomiDownloadNotification {
                 params.put("multiProgressInfo", JSONObject().put("title", percent).put("points", 4)
                     .put("progress", progress).put("color", "#3B82F6"))
             }
-            if (completed) {
-                val blue = colorHex(NotificationTint)
-                base.put("colorTitle", "#FFFFFF").put("colorContent", "#EAF2FF")
-                params.put("bgInfo", JSONObject().put("type", 1).put("colorBg", blue))
-            }
             if (references.length() > 0) params.put("actions", references)
             builder.setOngoing(true).addExtras(Bundle().apply {
                 putString("miui.focus.param", JSONObject().put("param_v2", params).toString())
@@ -160,6 +155,22 @@ internal object XiaomiDownloadNotification {
                 putBundle("miui.focus.actions", actions)
             })
         } catch (e: Exception) { Log.w(TAG, "Cannot build Xiaomi download template; keeping native notification", e) }
+    }
+
+    /** Apply the accent fill only to the completed Super Island Open text button. */
+    internal fun actionReference(key: String, title: CharSequence?, completedOpen: Boolean): JSONObject {
+        val reference = JSONObject()
+            .put("type", if (completedOpen) 2 else 1)
+            .put("action", key)
+        if (completedOpen) {
+            val blue = colorHex(NotificationTint)
+            reference.put("actionTitle", title?.toString().orEmpty())
+                .put("actionBgColor", blue)
+                .put("actionBgColorDark", blue)
+                .put("actionTitleColor", "#FFFFFF")
+                .put("actionTitleColorDark", "#FFFFFF")
+        }
+        return reference
     }
 
     private fun colorHex(color: Int): String = String.format(Locale.ROOT, "#%06X", color and 0xFFFFFF)
