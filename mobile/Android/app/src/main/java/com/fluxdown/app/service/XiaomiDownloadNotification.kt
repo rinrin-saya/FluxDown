@@ -74,12 +74,12 @@ internal object XiaomiDownloadNotification {
         )
     }
 
-    /** In automatic mode the old combined native Live Updates + Xiaomi enhancement remains unchanged. */
-    fun usesLiveActivity(context: Context, completed: Boolean = false): Boolean {
+    /** Use native promotion only when the resolved style is Live Activity. */
+    fun usesLiveActivity(context: Context): Boolean {
         val preferred = DeviceSettings.of(context).notificationStyleChoice
         val resolved = style(context)
         val available = supportsLiveActivity(context)
-        return shouldUseLiveActivity(preferred, resolved, available, completed)
+        return shouldUseLiveActivity(preferred, resolved, available)
     }
 
     /** Show the active automatic style as selected until an explicit preference is saved. */
@@ -98,6 +98,7 @@ internal object XiaomiDownloadNotification {
         detailText: String? = null,
         speedText: String? = null,
         completedDetailText: String? = null,
+        paused: Boolean = false,
     ) {
         if (style(context) != DownloadNotificationStyle.SuperIsland) return
         try {
@@ -113,60 +114,70 @@ internal object XiaomiDownloadNotification {
             notification.actions.orEmpty().forEachIndexed { index, action ->
                 val key = "miui.focus.action_fluxdown_$index"
                 actions.putParcelable(key, action)
-                references.put(
-                    actionReference(
-                        key, action.title,
-                        completedOpen = completed && index == 0,
-                        pauseIcon = !completed && index == 0,
-                    ),
+                val reference = actionReference(
+                    key, action.title,
+                    completedOpen = completed && index == 0,
+                    pauseIcon = !completed && !paused && index == 0,
                 )
+                if (paused) reference.put("type", 2).put("actionTitle", action.title?.toString().orEmpty())
+                references.put(reference)
             }
-            fun picture() = JSONObject().put("type", 1).put("pic", PICTURE_KEY)
-            val left = JSONObject()
-                .put("type", 1)
-                .put("picInfo", picture())
-                .put("textInfo", collapsedIslandLeftText(completed, title, speedText))
-            val big = JSONObject().put("imageTextInfoLeft", left)
-            if (progress != null && percent != null) {
-                val ring = JSONObject()
-                    .put("progressInfo", JSONObject()
-                        .put("progress", progress)
-                        .put("colorReach", "#3B82F6")
-                        .put("colorUnReach", "#52617A")
-                        .put("isCCW", false))
-                    .put("textInfo", JSONObject().put("title", percent).put("showHighlightColor", true))
-                big.put("progressTextInfo", ring)
-            }
-            val island = JSONObject().put("islandProperty", 1).put("islandPriority", 2)
-                .put("bigIslandArea", big)
-                .put("smallIslandArea", if (progress != null) {
-                    JSONObject().put("combinePicInfo", JSONObject()
-                        .put("picInfo", picture())
-                        .put("progressInfo", JSONObject()
-                            .put("progress", progress)
-                            .put("colorReach", "#3B82F6")
-                            .put("colorUnReach", "#52617A")
-                            .put("isCCW", false)))
-                } else {
-                    JSONObject().put("picInfo", picture())
-                })
+            val island = collapsedIslandContent(completed, title, speedText, progress)
             val params = JSONObject().put("protocol", 3).put("business", "download").put("updatable", true)
                 .put("notifyId", identity).put("orderId", identity).put("ticker", percent ?: title)
                 .put("tickerPic", PICTURE_KEY).put("tickerPicDark", PICTURE_KEY).put("aodTitle", percent ?: title).put("aodPic", PICTURE_KEY)
+                .put("showSmallIcon", false)
                 .put("isShowNotification", true).put("enableFloat", false).put("islandFirstFloat", false)
                 .put("param_island", island)
             val (cardTitle, cardDetails) = expandedFocusCardText(
                 completed, title, body, detailText, completedDetailText, percent,
             )
-            val expanded = expandedFocusCardContent(cardTitle, cardDetails, references)
+            val expanded = expandedFocusCardContent(cardTitle, cardDetails, references, completed)
             params.put("chatInfo", expanded.getJSONObject("chatInfo"))
             expanded.optJSONArray("actions")?.let { params.put("actions", it) }
+            expanded.optJSONArray("textButton")?.let { params.put("textButton", it) }
             builder.setOngoing(true).addExtras(Bundle().apply {
                 putString("miui.focus.param", JSONObject().put("param_v2", params).toString())
                 putBundle("miui.focus.pics", pictures)
                 putBundle("miui.focus.actions", actions)
             })
         } catch (e: Exception) { Log.w(TAG, "Cannot build Xiaomi download template; keeping native notification", e) }
+    }
+
+    /** Collapsed summary uses neutral text; completion has no ring or other progress decoration. */
+    internal fun collapsedIslandContent(
+        completed: Boolean, title: String, speedText: String?, progress: Int?,
+    ): JSONObject {
+        val percent = progress?.let { "$it%" }
+        fun picture() = JSONObject().put("type", 1).put("pic", PICTURE_KEY).put("picDark", PICTURE_KEY)
+        val left = JSONObject()
+            .put("type", 1)
+            .put("picInfo", picture())
+            .put("textInfo", collapsedIslandLeftText(completed, title, speedText))
+        val big = JSONObject().put("imageTextInfoLeft", left)
+        if (!completed && progress != null && percent != null) {
+            val ring = JSONObject()
+                .put("progressInfo", JSONObject()
+                    .put("progress", progress)
+                    .put("colorReach", "#3B82F6")
+                    .put("colorUnReach", "#52617A")
+                    .put("isCCW", false))
+                .put("textInfo", collapsedIslandText(percent))
+            big.put("progressTextInfo", ring)
+        }
+        return JSONObject().put("islandProperty", 1).put("islandPriority", 2)
+            .put("bigIslandArea", big)
+            .put("smallIslandArea", if (!completed && progress != null) {
+                JSONObject().put("combinePicInfo", JSONObject()
+                    .put("picInfo", picture())
+                    .put("progressInfo", JSONObject()
+                        .put("progress", progress)
+                        .put("colorReach", "#3B82F6")
+                        .put("colorUnReach", "#52617A")
+                        .put("isCCW", false)))
+            } else {
+                JSONObject().put("picInfo", picture())
+            })
     }
 
     internal fun islandPictures(context: Context): Bundle = Bundle().apply {
@@ -177,7 +188,9 @@ internal object XiaomiDownloadNotification {
     }
 
     /** OS3 expanded template: app icon, filename, one detail row and action button(s). */
-    internal fun expandedFocusCardContent(title: String, details: String, actionReferences: JSONArray): JSONObject =
+    internal fun expandedFocusCardContent(
+        title: String, details: String, actionReferences: JSONArray, completed: Boolean = false,
+    ): JSONObject =
         JSONObject().put(
             "chatInfo",
             JSONObject()
@@ -190,12 +203,12 @@ internal object XiaomiDownloadNotification {
                 .put("title", title)
                 .put("content", details),
         ).apply {
-            if (actionReferences.length() > 0) put("actions", actionReferences)
+            if (actionReferences.length() > 0) put(if (completed) "textButton" else "actions", actionReferences)
         }
 
     /**
      * 展开卡片的标题与摘要行：完成态沿用下载中版式（文件名做标题、摘要行在下方），
-     * 只把右侧按钮换成「打开」。
+     * 完成后只在底部显示「打开」。
      */
     internal fun expandedFocusCardText(
         completed: Boolean,
@@ -212,9 +225,13 @@ internal object XiaomiDownloadNotification {
 
     /** 未展开（摘要态）大岛左侧文字：启用窄字体，保持紧凑。 */
     internal fun collapsedIslandLeftText(completed: Boolean, title: String, speedText: String?): JSONObject =
-        JSONObject()
-            .put("title", if (completed) title else speedText ?: title)
-            .put("narrowFont", true)
+        collapsedIslandText(if (completed) title else speedText ?: title)
+
+    /** SystemUI adapts neutral text to the current status-bar background, including other apps. */
+    internal fun collapsedIslandText(title: String): JSONObject = JSONObject()
+        .put("title", title)
+        .put("narrowFont", true)
+        .put("showHighlightColor", false)
 
     /** Apply the accent fill only to the completed Super Island Open text button. */
     internal fun actionReference(
@@ -226,6 +243,7 @@ internal object XiaomiDownloadNotification {
         val reference = JSONObject()
             .put("type", if (completedOpen) 2 else 0)
             .put("action", key)
+            .put("clickWithCollapse", completedOpen)
         if (completedOpen) {
             val blue = colorHex(NotificationTint)
             reference.put("actionTitle", title?.toString().orEmpty())

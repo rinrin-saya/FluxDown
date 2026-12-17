@@ -78,6 +78,8 @@ private object NotifyIds {
     const val ITEM_SYSTEM = "system"
     const val ITEM_STYLE = "notificationStyle"
     const val STYLE = "notify.style"
+    const val SHIZUKU = "notify.shizuku"
+    const val LSPOSED = "notify.lsposed"
     const val ITEM_SILENT = "silent"
     const val ITEM_WEBHOOK = "webhook"
 }
@@ -224,6 +226,36 @@ internal fun NotifyPage() {
                         )
                     }
                 }
+                if (selectedStyle == NotificationStyleChoice.SuperIsland) {
+                    row {
+                        SettingRowBox(ctx, NotifyIds.SHIZUKU, null) {
+                            FluxSwitchRow(
+                                title = str(R.string.mobileNotifShizukuBypass),
+                                subtitle = str(R.string.mobileNotifShizukuBypassDesc),
+                                checked = device.notificationMethod == "shizuku",
+                                onCheckedChange = { on ->
+                                    device.updateNotificationStyleChoice(NotificationStyleChoice.SuperIsland)
+                                    device.updateNotificationMethod(if (on) "shizuku" else "none")
+                                    refreshDownloadStyle()
+                                    if (on) IslandAccess.requestShizuku { refreshDownloadStyle() }
+                                },
+                            )
+                        }
+                    }
+                    row {
+                        SettingRowBox(ctx, NotifyIds.LSPOSED, null) {
+                            FluxSwitchRow(
+                                title = str(R.string.mobileNotifLsposed),
+                                checked = device.notificationMethod == "lsposed",
+                                onCheckedChange = { on ->
+                                    device.updateNotificationStyleChoice(NotificationStyleChoice.SuperIsland)
+                                    device.updateNotificationMethod(if (on) "lsposed" else "none")
+                                    refreshDownloadStyle()
+                                },
+                            )
+                        }
+                    }
+                }
             }
         }
         flowItem(index++, gate, NotifyIds.ITEM_SYSTEM) {
@@ -347,6 +379,10 @@ internal fun notifySearchEntries(ctx: SettingsSearchContext): List<SettingsEntry
     return buildList {
         add(ctx.entry(NotifyIds.PERMISSION, page, NotifyIds.ITEM_PERMISSION, R.string.mobileNotifPermTitle, R.string.mobileNotifPermAskDetail, name, icon))
         add(ctx.entry(NotifyIds.STYLE, page, NotifyIds.ITEM_STYLE, R.string.mobileNotifStyle, null, name, icon))
+        if (DeviceSettings.peek()?.notificationStyleChoice == NotificationStyleChoice.SuperIsland) {
+            add(ctx.entry(NotifyIds.SHIZUKU, page, NotifyIds.ITEM_STYLE, R.string.mobileNotifShizukuBypass, R.string.mobileNotifShizukuBypassDesc, name, icon))
+            add(ctx.entry(NotifyIds.LSPOSED, page, NotifyIds.ITEM_STYLE, R.string.mobileNotifLsposed, null, name, icon))
+        }
         add(ctx.entry(NotifyIds.COMPLETE, page, NotifyIds.ITEM_SYSTEM, R.string.notifyOnComplete, R.string.notifyOnCompleteDesc, system, icon))
         add(ctx.entry(NotifyIds.ACTIONS, page, NotifyIds.ITEM_SYSTEM, R.string.mobileNotifActions, R.string.mobileNotifActionsDescAndroid, system, icon))
         add(ctx.entry(NotifyIds.FAILURE, page, NotifyIds.ITEM_SYSTEM, R.string.mobileNotifOnFailure, R.string.mobileNotifOnFailureDesc, system, icon))

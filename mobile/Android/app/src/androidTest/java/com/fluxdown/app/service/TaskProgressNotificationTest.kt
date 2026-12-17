@@ -175,6 +175,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         val blue = String.format(java.util.Locale.ROOT, "#%06X", NotificationTint and 0xFFFFFF)
         assertEquals(2, action.getInt("type"))
         assertEquals(key, action.getString("action"))
+        assertTrue(action.getBoolean("clickWithCollapse"))
         assertEquals(title, action.getString("actionTitle"))
         assertEquals(blue, action.getString("actionBgColor"))
         assertEquals(blue, action.getString("actionBgColorDark"))
@@ -200,6 +201,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         )
         assertEquals(0, action.getInt("type"))
         assertEquals(key, action.getString("action"))
+        assertFalse(action.getBoolean("clickWithCollapse"))
         assertEquals(context.str(R.string.pause), action.getString("actionTitle"))
         assertEquals(XiaomiDownloadNotification.PAUSE_ICON_KEY, action.getString("actionIcon"))
         assertEquals(XiaomiDownloadNotification.PAUSE_ICON_DARK_KEY, action.getString("actionIconDark"))
@@ -253,7 +255,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         val item = transfer().copy(downloadedBytes = 25, totalBytes = 100, speedBps = 2048)
         val expected = listOf(
             Format.bytes(25).toString() + " / " + Format.bytes(100),
-            context.str(R.string.mobileDlNotifSpeed, "speed" to Format.speedOrZero(2048).toString()),
+            Format.speedOrZero(2048).toString(),
             "25%",
         ).joinToString(" | ")
         assertEquals(expected, focusDownloadDetails(context, item))
@@ -299,9 +301,44 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         val downloading = XiaomiDownloadNotification.collapsedIslandLeftText(false, "archive.zip", "298 KB/s")
         assertEquals("298 KB/s", downloading.getString("title"))
         assertTrue(downloading.getBoolean("narrowFont"))
+        assertFalse(downloading.getBoolean("showHighlightColor"))
         val completed = XiaomiDownloadNotification.collapsedIslandLeftText(true, context.str(R.string.downloadCompleted), null)
         assertEquals(context.str(R.string.downloadCompleted), completed.getString("title"))
         assertTrue(completed.getBoolean("narrowFont"))
+        assertFalse(completed.getBoolean("showHighlightColor"))
+    }
+
+    fun testCompletedIslandHasNoRingAndMovesOpenToBottom() {
+        val title = context.str(R.string.downloadCompleted)
+        val island = XiaomiDownloadNotification.collapsedIslandContent(true, title, null, 100)
+        val big = island.getJSONObject("bigIslandArea")
+        assertFalse(big.has("progressTextInfo"))
+        assertFalse(island.getJSONObject("smallIslandArea").has("combinePicInfo"))
+        assertEquals(XiaomiDownloadNotification.PICTURE_KEY,
+            island.getJSONObject("smallIslandArea").getJSONObject("picInfo").getString("pic"))
+        val open = XiaomiDownloadNotification.actionReference(
+            "miui.focus.action_fluxdown_open", context.str(R.string.mobileNotifActionOpen), completedOpen = true,
+        )
+        val card = XiaomiDownloadNotification.expandedFocusCardContent("archive.zip", "100%", JSONArray().put(open), completed = true)
+        assertFalse(card.has("actions"))
+        assertFalse(card.has("progressInfo"))
+        val button = card.getJSONArray("textButton").getJSONObject(0)
+        assertEquals(1, card.getJSONArray("textButton").length())
+        assertFalse(button.has("actionIcon"))
+        assertFalse(button.has("progressInfo"))
+    }
+
+    fun testDownloadingIslandUsesNeutralTextAndSpeedWithoutArrow() {
+        val speed = focusDownloadSpeed(2048)
+        assertEquals(Format.speedOrZero(2048).toString(), speed)
+        for (name in listOf("archive.zip", "下载  文件.tar.gz", "مستند.zip")) {
+            val island = XiaomiDownloadNotification.collapsedIslandContent(false, name, speed, 31)
+            val big = island.getJSONObject("bigIslandArea")
+            val left = big.getJSONObject("imageTextInfoLeft").getJSONObject("textInfo")
+            assertEquals(speed, left.getString("title"))
+            assertFalse(left.getBoolean("showHighlightColor"))
+            assertFalse(big.getJSONObject("progressTextInfo").getJSONObject("textInfo").getBoolean("showHighlightColor"))
+        }
     }
 
     fun testCompletedCardKeepsFullProgressAndRequestsLivePromotion() {

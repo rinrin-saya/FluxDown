@@ -20,15 +20,17 @@ internal fun downloadNotificationStyle(
     else -> DownloadNotificationStyle.Ordinary
 }
 
-/** Keep native Live Updates in automatic mode; an explicit Super Island choice uses them only as fallback. */
+/** Xiaomi owns both download and completion cards; native promotion is only a fallback. */
 internal fun shouldUseLiveActivity(
     preferred: NotificationStyleChoice?,
     resolved: DownloadNotificationStyle,
     liveActivityAvailable: Boolean,
-    completed: Boolean = false,
-): Boolean = liveActivityAvailable &&
-    (preferred == null || resolved == DownloadNotificationStyle.LiveActivity ||
-        (completed && preferred == NotificationStyleChoice.SuperIsland && resolved == DownloadNotificationStyle.SuperIsland))
+): Boolean = liveActivityAvailable && resolved == DownloadNotificationStyle.LiveActivity &&
+    preferred != NotificationStyleChoice.Standard
+
+/** Pausing an existing Xiaomi task retains its card without retaining the download service. */
+internal fun retainPausedIsland(status: com.fluxdown.core.model.TaskStatus?, island: Boolean): Boolean =
+    island && status == com.fluxdown.core.model.TaskStatus.Paused
 
 /** Share remains available everywhere except the dedicated Super Island completion card. */
 internal fun completedNotificationIncludesShare(style: DownloadNotificationStyle): Boolean =

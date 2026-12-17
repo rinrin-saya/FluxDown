@@ -193,6 +193,15 @@ object DownloadNotifier {
         if (attached) return
         attached = true
         scope.launch {
+            val device = DeviceSettings.of(app)
+            combine(
+                container.localState,
+                androidx.compose.runtime.snapshotFlow { device.notificationStyleChoice to device.notificationMethod },
+            ) { state, _ -> state }.collect { state ->
+                syncPausedIslandNotifications(app, state) { container.localState.value }
+            }
+        }
+        scope.launch {
             combine(container.store.state, container.host) { state, host -> state to host.id }
                 .collect { (state, hostId) -> process(container, app, tracker, state, hostId) }
         }
@@ -322,8 +331,8 @@ object DownloadNotifier {
         val contentIntent = NotificationIntents.pending(context, hostId, event.taskId, code)
         val notification = when (event.kind) {
             NotificationEvent.Kind.Completed -> {
-                // 前台时已由应用内提示告知（announceInApp），不重复打扰
-                if (foreground) return
+                // 普通通知由应用内提示替代；已有超级岛仍需切换到完成态。
+                if (foreground && XiaomiDownloadNotification.style(context) != DownloadNotificationStyle.SuperIsland) return
                 buildCompletedNotification(
                     context, context.str(R.string.downloadCompleted), event.fileName, hostId,
                     event.taskId, state.task(event.taskId), code, withActions,
@@ -449,12 +458,12 @@ object DownloadNotifier {
             .setContentIntent(NotificationIntents.pending(context, hostId, taskId, code, identity, completedTag = postedTag, completedId = postedId))
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-        if (XiaomiDownloadNotification.usesLiveActivity(context, completed = true)) {
+        if (XiaomiDownloadNotification.usesLiveActivity(context)) {
             builder.setProgress(PROGRESS_MAX, PROGRESS_MAX, false).setSubText("100%")
             applyDownloadProgressStyle(builder, fraction = 1f, ongoing = true)
         }
-        if (withActions && task != null) {
-            val style = XiaomiDownloadNotification.style(context)
+        val style = XiaomiDownloadNotification.style(context)
+        if ((withActions || style == DownloadNotificationStyle.SuperIsland) && task != null) {
             addFileActions(
                 builder, context, hostId, task, code, identity, postedTag, postedId,
                 includeShare = completedNotificationIncludesShare(style),

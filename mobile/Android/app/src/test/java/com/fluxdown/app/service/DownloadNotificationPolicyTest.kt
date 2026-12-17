@@ -54,23 +54,19 @@ class DownloadNotificationPolicyTest {
         )
     }
 
-    @Test fun nativeLiveActivityRemainsCombinedWithTheLegacyAutomaticIslandChoice() {
-        assertTrue(shouldUseLiveActivity(null, DownloadNotificationStyle.SuperIsland, true))
+    @Test fun islandDoesNotCompeteWithNativeLiveActivity() {
+        assertFalse(shouldUseLiveActivity(null, DownloadNotificationStyle.SuperIsland, true))
         assertFalse(shouldUseLiveActivity(NotificationStyleChoice.SuperIsland, DownloadNotificationStyle.SuperIsland, true))
         assertTrue(shouldUseLiveActivity(NotificationStyleChoice.SuperIsland, DownloadNotificationStyle.LiveActivity, true))
         assertFalse(shouldUseLiveActivity(NotificationStyleChoice.LiveActivity, DownloadNotificationStyle.Ordinary, false))
     }
 
-    @Test fun completedSuperIslandCardUsesLiveActivityWhenSupportedButKeepsIslandFallback() {
-        assertFalse(shouldUseLiveActivity(
-            NotificationStyleChoice.SuperIsland, DownloadNotificationStyle.SuperIsland, true, completed = false,
-        ))
-        assertTrue(shouldUseLiveActivity(
-            NotificationStyleChoice.SuperIsland, DownloadNotificationStyle.SuperIsland, true, completed = true,
-        ))
-        assertFalse(shouldUseLiveActivity(
-            NotificationStyleChoice.SuperIsland, DownloadNotificationStyle.SuperIsland, false, completed = true,
-        ))
+    @Test fun pausingRetainsOnlySuperIslandCards() {
+        for (status in com.fluxdown.core.model.TaskStatus.entries) {
+            assertEquals(status == com.fluxdown.core.model.TaskStatus.Paused, retainPausedIsland(status, true))
+            assertFalse(retainPausedIsland(status, false))
+        }
+        assertFalse(retainPausedIsland(null, true))
     }
 
     @Test fun superIslandCompletionOmitsShareButOtherStylesKeepIt() {

@@ -5037,6 +5037,8 @@
   "mobileNotifStyleLiveActivityDesc": "Use Android Live Updates when supported; otherwise fall back to a standard notification.",
   "mobileNotifStyleSuperIsland": "Xiaomi Super Island",
   "mobileNotifStyleSuperIslandDesc": "Use Super Island on supported Xiaomi HyperOS devices. Otherwise fall back to Live Activity or a standard notification. Requires Shizuku or LSPosed.",
+  "mobileNotifShizukuBypass": "Bypass Super Island restrictions (Shizuku only)",
+  "mobileNotifShizukuBypassDesc": "Bypass Super Island system signature verification",
   "mobileNotifShizuku": "Shizuku",
   "mobileNotifLsposed": "LSPosed"
 }

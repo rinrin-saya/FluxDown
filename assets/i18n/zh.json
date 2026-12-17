@@ -5037,6 +5037,8 @@
   "mobileNotifStyleLiveActivityDesc": "在支持的 Android 设备上使用实时活动；否则回退到标准通知。",
   "mobileNotifStyleSuperIsland": "小米超级岛",
   "mobileNotifStyleSuperIslandDesc": "在支持的小米 HyperOS 设备上使用超级岛；不可用时回退到实时活动或标准通知。需要 Shizuku 或 LSPosed。",
+  "mobileNotifShizukuBypass": "绕过超级岛限制（仅 Shizuku）",
+  "mobileNotifShizukuBypassDesc": "绕过超级岛系统签名验证限制",
   "mobileNotifShizuku": "Shizuku",
   "mobileNotifLsposed": "LSPosed"
 }
