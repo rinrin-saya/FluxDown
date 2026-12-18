@@ -461,12 +461,7 @@ async fn run_scenario(
                 .collect::<Vec<_>>();
             assert!(
                 observed_bytes > paused_bytes,
-                concat!(
-                    "[{name}] resumed progress must include the paused checkpoint and keep growing: ",
-                    "checkpoint={paused_bytes}, observed={observed_bytes}, db={}, ",
-                    "status={status}, error={:?}, segments={:?}, peak={peak}, ",
-                    "range_gets={range_gets}, full_gets={}, rejected={rejected}"
-                ),
+                "[{name}] resumed progress must include the paused checkpoint and keep growing: checkpoint={paused_bytes}, observed={observed_bytes}, db={}, status={status}, error={:?}, segments={:?}, peak={peak}, range_gets={range_gets}, full_gets={}, rejected={rejected}",
                 resumed_task.downloaded_bytes,
                 resumed_task.error_message,
                 segment_bytes,
