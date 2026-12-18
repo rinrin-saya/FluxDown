@@ -33,6 +33,8 @@ internal fun islandBehaviorPolicy(completed: Boolean) = IslandBehaviorPolicy(
 internal object XiaomiDownloadNotification {
     private const val TAG = "FluxDownIsland"
     internal const val PICTURE_KEY = "miui.focus.pic_fluxdown"
+    /** Dedicated non-adaptive artwork for the compact island; the expanded card keeps the app icon. */
+    internal const val SUMMARY_PICTURE_KEY = "miui.focus.pic_fluxdown_summary"
     /** 透明徽标：IM 图文组件会在左侧大图标右下角固定叠加一个小应用图标，用它把小的隐藏掉。 */
     internal const val BADGE_KEY = "miui.focus.pic_fluxdown_badge"
     internal const val PAUSE_ICON_KEY = "miui.focus.pic_fluxdown_pause"
@@ -133,7 +135,7 @@ internal object XiaomiDownloadNotification {
             val island = collapsedIslandContent(completed, title, speedText, progress, paused)
             val params = JSONObject().put("protocol", 3).put("business", "download").put("updatable", true)
                 .put("notifyId", identity).put("orderId", identity).put("ticker", percent ?: title)
-                .put("tickerPic", PICTURE_KEY).put("tickerPicDark", PICTURE_KEY).put("aodTitle", percent ?: title).put("aodPic", PICTURE_KEY)
+                .put("tickerPic", SUMMARY_PICTURE_KEY).put("tickerPicDark", SUMMARY_PICTURE_KEY).put("aodTitle", percent ?: title).put("aodPic", SUMMARY_PICTURE_KEY)
                 .put("showSmallIcon", false)
                 .put("isShowNotification", true).put("enableFloat", behavior.enableFloat)
                 .put("islandFirstFloat", behavior.islandFirstFloat).put("reopen", behavior.reopen)
@@ -158,7 +160,7 @@ internal object XiaomiDownloadNotification {
         completed: Boolean, title: String, speedText: String?, progress: Int?, paused: Boolean = false,
     ): JSONObject {
         val rightProgress = islandRightProgress(completed, progress)
-        fun picture() = JSONObject().put("type", 1).put("pic", PICTURE_KEY).put("picDark", PICTURE_KEY)
+        fun picture() = JSONObject().put("type", 1).put("pic", SUMMARY_PICTURE_KEY).put("picDark", SUMMARY_PICTURE_KEY)
         val left = JSONObject()
             .put("type", 1)
             .put("picInfo", picture())
@@ -191,6 +193,7 @@ internal object XiaomiDownloadNotification {
 
     internal fun islandPictures(context: Context): Bundle = Bundle().apply {
         putParcelable(PICTURE_KEY, Icon.createWithResource(context, R.mipmap.ic_launcher))
+        putParcelable(SUMMARY_PICTURE_KEY, Icon.createWithResource(context, R.drawable.ic_island_download))
         putParcelable(BADGE_KEY, Icon.createWithResource(context, R.drawable.ic_island_badge_transparent))
         putParcelable(PAUSE_ICON_KEY, Icon.createWithResource(context, R.drawable.ic_island_pause_circle))
         putParcelable(PAUSE_ICON_DARK_KEY, Icon.createWithResource(context, R.drawable.ic_island_pause_circle_dark))
@@ -241,12 +244,11 @@ internal object XiaomiDownloadNotification {
         if (!completed && !paused && speedText != null) put("narrowFont", false)
     }
 
-    // Explicit null keeps the initial light face on compatible HyperOS builds. Omitting the key
-    // defaults to false and can switch to demibold when either side is updated.
+    // Explicit null keeps the initial light face on compatible HyperOS builds. Omitting the
+    // highlight-color switch lets HyperOS choose the ordinary text color for the current island.
     private fun collapsedIslandText(title: String): JSONObject = JSONObject()
         .put("title", title)
         .put("narrowFont", JSONObject.NULL)
-        .put("showHighlightColor", false)
 
     /** Apply the accent fill only to the completed Super Island Open text button. */
     internal fun actionReference(

@@ -266,6 +266,12 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertNotNull(icon)
         assertEquals(R.mipmap.ic_launcher, checkNotNull(icon).resId)
 
+        val summaryIcon = androidx.core.os.BundleCompat.getParcelable(
+            pictures, XiaomiDownloadNotification.SUMMARY_PICTURE_KEY, android.graphics.drawable.Icon::class.java,
+        )
+        assertNotNull(summaryIcon)
+        assertEquals(R.drawable.ic_island_download, checkNotNull(summaryIcon).resId)
+
         val badge = androidx.core.os.BundleCompat.getParcelable(
             pictures, XiaomiDownloadNotification.BADGE_KEY, android.graphics.drawable.Icon::class.java,
         )
@@ -335,7 +341,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
             val downloading = XiaomiDownloadNotification.collapsedIslandLeftText(false, "archive.zip", label)
             assertEquals(label, downloading.getString("title"))
             assertEquals(false, downloading.get("narrowFont"))
-            assertFalse(downloading.getBoolean("showHighlightColor"))
+            assertFalse(downloading.has("showHighlightColor"))
         }
         val title = "archive.v1.2.zip"
         val paused = context.str(R.string.statusPaused)
@@ -349,7 +355,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         for ((text, expected) in statuses) {
             assertEquals(expected, text.getString("title"))
             assertTrue(text.has("narrowFont") && text.isNull("narrowFont"))
-            assertFalse(text.getBoolean("showHighlightColor"))
+            assertFalse(text.has("showHighlightColor"))
         }
     }
 
@@ -382,8 +388,8 @@ class TaskProgressNotificationTest : AndroidTestCase() {
             assertEquals("$progress%", right.getString("title"))
             assertEquals(progress, ring.getJSONObject("progressInfo").getInt("progress"))
             assertTrue(right.has("narrowFont") && right.isNull("narrowFont"))
-            assertFalse(left.getBoolean("showHighlightColor"))
-            assertFalse(right.getBoolean("showHighlightColor"))
+            assertFalse(left.has("showHighlightColor"))
+            assertFalse(right.has("showHighlightColor"))
         }
     }
 
@@ -419,15 +425,15 @@ class TaskProgressNotificationTest : AndroidTestCase() {
             val right = big.getJSONObject("progressTextInfo")
             assertEquals(100, right.getJSONObject("progressInfo").getInt("progress"))
             assertEquals("100%", right.getJSONObject("textInfo").getString("title"))
-            assertFalse(right.getJSONObject("textInfo").getBoolean("showHighlightColor"))
+            assertFalse(right.getJSONObject("textInfo").has("showHighlightColor"))
             val small = island.getJSONObject("smallIslandArea")
             assertFalse(small.has("combinePicInfo"))
-            assertEquals(XiaomiDownloadNotification.PICTURE_KEY, small.getJSONObject("picInfo").getString("pic"))
+            assertEquals(XiaomiDownloadNotification.SUMMARY_PICTURE_KEY, small.getJSONObject("picInfo").getString("pic"))
         }
         val finishKey = "miui.focus.action_fluxdown_finish"
         val openKey = "miui.focus.action_fluxdown_open"
         val finish = XiaomiDownloadNotification.actionReference(
-            finishKey, context.str(R.string.statusCompleted),
+            finishKey, context.str(R.string.mobileViewDone),
             islandActionStyle(0, completed = true, paused = false),
         )
         val open = XiaomiDownloadNotification.actionReference(
@@ -443,7 +449,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertEquals(2, buttons.length())
         val finishButton = buttons.getJSONObject(0)
         assertEquals(finishKey, finishButton.getString("action"))
-        assertEquals(context.str(R.string.statusCompleted), finishButton.getString("actionTitle"))
+        assertEquals(context.str(R.string.mobileViewDone), finishButton.getString("actionTitle"))
         assertEquals(2, finishButton.getInt("type"))
         assertTrue(finishButton.getBoolean("clickWithCollapse"))
         assertFalse(finishButton.has("actionIcon"))
@@ -481,11 +487,11 @@ class TaskProgressNotificationTest : AndroidTestCase() {
             val left = big.getJSONObject("imageTextInfoLeft").getJSONObject("textInfo")
             assertEquals("2 $unit", left.getString("title"))
             assertEquals(false, left.get("narrowFont"))
-            assertFalse(left.getBoolean("showHighlightColor"))
+            assertFalse(left.has("showHighlightColor"))
             val right = big.getJSONObject("progressTextInfo")
             val rightText = right.getJSONObject("textInfo")
             assertTrue(rightText.has("narrowFont") && rightText.isNull("narrowFont"))
-            assertFalse(right.getJSONObject("textInfo").getBoolean("showHighlightColor"))
+            assertFalse(right.getJSONObject("textInfo").has("showHighlightColor"))
             assertEquals("31%", right.getJSONObject("textInfo").getString("title"))
             assertEquals(31, right.getJSONObject("progressInfo").getInt("progress"))
         }

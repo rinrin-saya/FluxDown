@@ -466,7 +466,7 @@ object DownloadNotifier {
         }
         val style = XiaomiDownloadNotification.style(context)
         if (style == DownloadNotificationStyle.SuperIsland) {
-            builder.addAction(0, context.str(R.string.statusCompleted),
+            builder.addAction(0, context.str(R.string.mobileViewDone),
                 CompletedNotificationActivity.dismissPending(context, code, identity, postedTag, postedId))
         }
         if ((withActions || style == DownloadNotificationStyle.SuperIsland) && task != null) {
