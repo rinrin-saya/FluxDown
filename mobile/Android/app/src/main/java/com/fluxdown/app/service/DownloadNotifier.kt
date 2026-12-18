@@ -196,9 +196,7 @@ object DownloadNotifier {
         scope.launch {
             val device = DeviceSettings.of(app)
             combine(
-                container.localState.distinctUntilChangedBy { state ->
-                    Triple(state.connection, state.tasksLoading, state.tasks.map { it.taskId to it.status })
-                },
+                container.localState.distinctUntilChangedBy { state -> pausedIslandSyncKey(state) },
                 androidx.compose.runtime.snapshotFlow { device.notificationStyleChoice to device.notificationMethod },
             ) { state, _ -> state }.collect { state ->
                 syncPausedIslandNotifications(app, state) { container.localState.value }

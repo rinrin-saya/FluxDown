@@ -282,6 +282,7 @@ async fn run_scenario(
     cycles: usize,
     reject_reprobes: bool,
     method: Option<String>,
+    verify_cumulative_bytes: bool,
 ) -> ScenarioResult {
     let work_dir =
         std::env::temp_dir().join(format!("fluxdown_pr_{}_{}", name, std::process::id()));
@@ -402,6 +403,11 @@ async fn run_scenario(
         engine.manager.on_task_done(&done).await;
 
         tokio::time::sleep(Duration::from_millis(300)).await;
+        let paused_task = engine.db.load_task_by_id(&task_id).await.unwrap().unwrap();
+        let paused_bytes = paused_task.downloaded_bytes;
+        if verify_cumulative_bytes {
+            assert!(paused_bytes > 0, "[{name}] pause must retain a nonzero downloaded-byte checkpoint");
+        }
         let segs = engine.db.load_segments(&task_id).await.unwrap();
         eprintln!(
             "[{name}] cycle{cycle} after pause: tasks.segments={}, segment_rows={}, seg_downloaded={:?}",
@@ -418,13 +424,15 @@ async fn run_scenario(
         engine.manager.resume_task(&task_id).await;
         tokio::time::sleep(Duration::from_secs(4)).await;
         let peak = gauge.peak.load(Ordering::SeqCst);
-        let status = engine
-            .db
-            .load_task_by_id(&task_id)
-            .await
-            .unwrap()
-            .map(|t| t.status)
-            .unwrap_or(-1);
+        let resumed_task = engine.db.load_task_by_id(&task_id).await.unwrap().unwrap();
+        let status = resumed_task.status;
+        if verify_cumulative_bytes {
+            assert!(
+                resumed_task.downloaded_bytes > paused_bytes,
+                "[{name}] resumed bytes must include the paused checkpoint and keep growing: {paused_bytes} -> {}",
+                resumed_task.downloaded_bytes,
+            );
+        }
         let range_gets = gauge.range_gets.load(Ordering::SeqCst);
         let rejected = gauge.probe_rejections.load(Ordering::SeqCst);
         eprintln!(
@@ -440,8 +448,22 @@ async fn run_scenario(
         }
     }
 
-    engine.manager.pause_task(&task_id).await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    if verify_cumulative_bytes {
+        let mut task = engine.db.load_task_by_id(&task_id).await.unwrap().unwrap();
+        let mut waited = 0u64;
+        while task.status != 3 && waited < 30_000 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            waited += 100;
+            task = engine.db.load_task_by_id(&task_id).await.unwrap().unwrap();
+        }
+        assert_eq!(task.status, 3, "[{name}] resumed transfer should complete");
+        assert_eq!(task.downloaded_bytes, size as i64, "[{name}] completed byte count");
+        let actual = tokio::fs::read(work_dir.join("file.bin")).await.unwrap();
+        assert_eq!(actual.as_slice(), body.as_slice(), "[{name}] final artifact must match the HTTP body");
+    } else {
+        engine.manager.pause_task(&task_id).await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
 
     ScenarioResult {
         phase1_peak,
@@ -457,15 +479,21 @@ async fn run_scenario(
 
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "binds a local port; run with --ignored"]
+async fn pause_resume_keeps_cumulative_bytes_and_final_artifact() {
+    let _ = run_scenario("cumulative_bytes", 4, false, 1, false, None, true).await;
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "binds a local port; run with --ignored"]
 async fn pause_then_resume_keeps_multi_thread() {
     // 场景 1：显式 4 线程，两轮暂停/恢复
-    let explicit = run_scenario("explicit4", 4, false, 2, false, None).await;
+    let explicit = run_scenario("explicit4", 4, false, 2, false, None, false).await;
     // 场景 2：auto（segments=0，advisor 动态计算），两轮
-    let auto = run_scenario("auto0", 0, false, 2, false, None).await;
+    let auto = run_scenario("auto0", 0, false, 2, false, None, false).await;
     // 场景 3：浏览器扩展 hint 模式（跳过 probe），两轮
-    let hint = run_scenario("hint4", 4, true, 2, false, None).await;
+    let hint = run_scenario("hint4", 4, true, 2, false, None, false).await;
     // 场景 4：auto + hint（扩展流量 + 自动段数）
-    let auto_hint = run_scenario("auto_hint", 0, true, 2, false, None).await;
+    let auto_hint = run_scenario("auto_hint", 0, true, 2, false, None, false).await;
     // 场景 5：扩展误捕获 CORS 预检 OPTIONS 的 payload（飞书云盘实录）——
     // RequestSpec::from_captured 应重映射为 GET，保持多线程。
     let options = run_scenario(
@@ -475,6 +503,7 @@ async fn pause_then_resume_keeps_multi_thread() {
         1,
         false,
         Some("OPTIONS".to_string()),
+        false,
     )
     .await;
 
@@ -506,7 +535,7 @@ async fn pause_then_resume_keeps_multi_thread() {
 #[tokio::test(flavor = "current_thread")]
 #[ignore = "binds a local port; run with --ignored"]
 async fn resume_skips_reprobe_for_known_http_task() {
-    let result = run_scenario("reject_reprobe", 4, false, 1, true, None).await;
+    let result = run_scenario("reject_reprobe", 4, false, 1, true, None, false).await;
     assert_eq!(
         result.probe_rejections,
         vec![0],

@@ -3,8 +3,13 @@ package com.fluxdown.app.service
 import com.fluxdown.app.data.NotificationStyleChoice
 import com.fluxdown.core.format.FileSizeUnits
 import com.fluxdown.core.format.Format
+import com.fluxdown.core.model.Task
+import com.fluxdown.core.model.TaskStatus
+import com.fluxdown.core.store.Connection
+import com.fluxdown.core.store.HostState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -71,6 +76,30 @@ class DownloadNotificationPolicyTest {
         assertFalse(retainPausedIsland(null, true))
     }
 
+    @Test fun pausedIslandSyncKeyTracksPausedCheckpointsWithoutWatchingActiveTicks() {
+        val paused = progressTask(TaskStatus.Paused, 10)
+        assertNotEquals(
+            pausedIslandSyncKey(localState(paused)),
+            pausedIslandSyncKey(localState(paused.copy(downloadedBytes = 25))),
+        )
+
+        val active = progressTask(TaskStatus.Downloading, 10)
+        assertEquals(
+            pausedIslandSyncKey(localState(active)),
+            pausedIslandSyncKey(localState(active.copy(downloadedBytes = 25))),
+        )
+        assertNotEquals(pausedIslandSyncKey(localState(paused)), pausedIslandSyncKey(localState(active)))
+    }
+
+    @Test fun pausedIslandNotificationRefreshesOnlyWhenItsDisplayedContentChanges() {
+        val previous = PausedIslandNotificationContent("file.bin", "1 MB / 8 MB | 已暂停 | 12%")
+        assertFalse(pausedIslandNotificationNeedsRefresh(true, previous, previous))
+        assertTrue(
+            pausedIslandNotificationNeedsRefresh(true, previous, previous.copy(details = "2 MB / 8 MB | 已暂停 | 25%")),
+        )
+        assertTrue(pausedIslandNotificationNeedsRefresh(false, null, previous))
+    }
+
     @Test fun primaryIslandActionFollowsTaskState() {
         assertEquals(IslandActionStyle.Pause, islandActionStyle(0, completed = false, paused = false))
         assertEquals(IslandActionStyle.Resume, islandActionStyle(0, completed = false, paused = true))
@@ -132,6 +161,13 @@ class DownloadNotificationPolicyTest {
         assertTrue(completedNotificationIncludesShare(DownloadNotificationStyle.LiveActivity))
         assertTrue(completedNotificationIncludesShare(DownloadNotificationStyle.Ordinary))
     }
+    private fun progressTask(status: TaskStatus, downloadedBytes: Long) = Task(
+        taskId = "task", url = "https://example.test/file", originUrl = "", fileName = "file.bin", saveDir = "",
+        status = status, downloadedBytes = downloadedBytes, totalBytes = 100,
+    )
+
+    private fun localState(task: Task) = HostState(connection = Connection.Live, tasks = listOf(task))
+
     /** The formatter's unit preference is global; restore it so unrelated tests keep their own setting. */
     private fun withUnits(units: FileSizeUnits, block: () -> Unit) {
         val previous = Format.fileSizeUnits

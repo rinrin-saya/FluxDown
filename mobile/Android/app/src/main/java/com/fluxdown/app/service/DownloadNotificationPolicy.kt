@@ -2,6 +2,10 @@ package com.fluxdown.app.service
 
 import com.fluxdown.app.data.NotificationStyleChoice
 import com.fluxdown.core.format.Format
+import com.fluxdown.core.model.HlsFragmentProgress
+import com.fluxdown.core.model.TaskStatus
+import com.fluxdown.core.store.Connection
+import com.fluxdown.core.store.HostState
 
 /** User choice resolved against the device's available notification capabilities. */
 internal enum class DownloadNotificationStyle { SuperIsland, LiveActivity, Ordinary }
@@ -30,8 +34,55 @@ internal fun shouldUseLiveActivity(
     preferred != NotificationStyleChoice.Standard
 
 /** Pausing an existing Xiaomi task retains its card without retaining the download service. */
-internal fun retainPausedIsland(status: com.fluxdown.core.model.TaskStatus?, island: Boolean): Boolean =
-    island && status == com.fluxdown.core.model.TaskStatus.Paused
+internal fun retainPausedIsland(status: TaskStatus?, island: Boolean): Boolean =
+    island && status == TaskStatus.Paused
+
+internal data class PausedIslandTaskProgress(
+    val fileName: String,
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+    val hlsFragments: HlsFragmentProgress?,
+)
+
+internal data class PausedIslandTaskKey(
+    val taskId: String,
+    val status: TaskStatus,
+    val progress: PausedIslandTaskProgress?,
+)
+
+internal data class PausedIslandSyncKey(
+    val connection: Connection,
+    val tasksLoading: Boolean,
+    val tasks: List<PausedIslandTaskKey>,
+)
+
+/** Track bytes only while paused; active progress already has a throttled notification path. */
+internal fun pausedIslandSyncKey(state: HostState): PausedIslandSyncKey =
+    PausedIslandSyncKey(
+        connection = state.connection,
+        tasksLoading = state.tasksLoading,
+        tasks = state.tasks.map { task ->
+            val paused = task.status == TaskStatus.Paused
+            PausedIslandTaskKey(
+                taskId = task.taskId,
+                status = task.status,
+                progress = if (paused) PausedIslandTaskProgress(
+                    fileName = task.fileName,
+                    downloadedBytes = task.downloadedBytes,
+                    totalBytes = task.totalBytes,
+                    hlsFragments = state.runtime[task.taskId]?.hlsFragments,
+                ) else null,
+            )
+        },
+    )
+
+internal data class PausedIslandNotificationContent(val title: String, val details: String)
+
+internal fun pausedIslandNotificationNeedsRefresh(
+    alreadyPaused: Boolean,
+    previous: PausedIslandNotificationContent?,
+    current: PausedIslandNotificationContent,
+): Boolean = !alreadyPaused || previous != current
 
 /** Share remains available everywhere except the dedicated Super Island completion card. */
 internal fun completedNotificationIncludesShare(style: DownloadNotificationStyle): Boolean =

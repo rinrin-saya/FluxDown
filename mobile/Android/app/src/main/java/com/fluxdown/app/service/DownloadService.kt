@@ -49,6 +49,8 @@ private const val NOTIFICATION_ID = 1001
 internal const val TASK_PROGRESS_CHANNEL = "fluxdown_task_progress"
 internal const val TASK_PROGRESS_ID = 1002
 internal const val EXTRA_PAUSED_DOWNLOAD = "fluxdown.pausedDownload"
+internal const val EXTRA_PAUSED_DOWNLOAD_TITLE = "fluxdown.pausedDownloadTitle"
+internal const val EXTRA_PAUSED_DOWNLOAD_DETAILS = "fluxdown.pausedDownloadDetails"
 private const val ACTION_DISMISS_TASK_PROGRESS = "com.fluxdown.app.action.DISMISS_TASK_PROGRESS"
 private const val ACTION_PAUSE_TASK_PROGRESS = "com.fluxdown.app.action.PAUSE_TASK_PROGRESS"
 private const val EXTRA_PROGRESS_TASK_ID = "com.fluxdown.app.extra.PROGRESS_TASK_ID"
@@ -468,6 +470,7 @@ internal fun buildTaskProgressNotification(
         applyDownloadProgressStyle(builder, transfer.fraction, ongoing = true)
     }
     val paused = transfer.status == TaskStatus.Paused
+    val pausedDetails = if (paused) focusDownloadDetails(context, transfer) else null
     if (transfer.status == TaskStatus.Downloading || (paused && notificationStyle == DownloadNotificationStyle.SuperIsland)) {
         if (notificationStyle == DownloadNotificationStyle.SuperIsland) {
             val pause = progressPausePendingIntent(context, transfer.taskId)
@@ -478,12 +481,16 @@ internal fun buildTaskProgressNotification(
         }
         XiaomiDownloadNotification.apply(
             builder, context, transfer.fraction, transfer.taskId,
-            detailText = focusDownloadDetails(context, transfer),
+            detailText = pausedDetails ?: focusDownloadDetails(context, transfer),
             speedText = if (paused) context.str(R.string.statusPaused) else islandSpeedLabel(transfer.speedBps),
             paused = paused,
         )
     }
-    if (paused) builder.addExtras(android.os.Bundle().apply { putBoolean(EXTRA_PAUSED_DOWNLOAD, true) })
+    if (paused) builder.addExtras(android.os.Bundle().apply {
+        putBoolean(EXTRA_PAUSED_DOWNLOAD, true)
+        putString(EXTRA_PAUSED_DOWNLOAD_TITLE, transfer.fileName)
+        putString(EXTRA_PAUSED_DOWNLOAD_DETAILS, checkNotNull(pausedDetails))
+    })
     return builder.build()
 }
 
@@ -651,21 +658,35 @@ internal suspend fun syncPausedIslandNotifications(
         val taskId = entry.tag ?: continue
         val task = state.task(taskId)
         if (retainPausedIsland(task?.status, island)) {
-            if (old.extras.getBoolean(EXTRA_PAUSED_DOWNLOAD)) continue
             val paused = checkNotNull(task)
             val transfer = Transfer(
                 taskId, paused.fileName, paused.downloadedBytes, paused.totalBytes, 0L, TaskStatus.Paused,
                 state.runtime[taskId]?.hlsFragments,
             )
+            val current = PausedIslandNotificationContent(
+                paused.fileName, focusDownloadDetails(context, transfer),
+            )
+            val previous = if (old.extras.getBoolean(EXTRA_PAUSED_DOWNLOAD)) {
+                val title = old.extras.getString(EXTRA_PAUSED_DOWNLOAD_TITLE)
+                val details = old.extras.getString(EXTRA_PAUSED_DOWNLOAD_DETAILS)
+                if (title != null && details != null) PausedIslandNotificationContent(title, details) else null
+            } else null
+            if (old.extras.getBoolean(EXTRA_PAUSED_DOWNLOAD) &&
+                !pausedIslandNotificationNeedsRefresh(true, previous, current)
+            ) continue
             val open = old.contentIntent ?: continue
             val dismiss = old.deleteIntent ?: continue
             val notification = buildTaskProgressNotification(context, transfer, old.`when`, open, dismiss)
             DownloadNotificationDelivery.post(context, notification, stillCurrent = {
                 val latest = currentState()
+                val latestTask = latest.task(taskId)
                 latest.connection == com.fluxdown.core.store.Connection.Live && !latest.tasksLoading &&
-                    retainPausedIsland(latest.task(taskId)?.status,
-                        XiaomiDownloadNotification.style(context) == DownloadNotificationStyle.SuperIsland) &&
-                    manager.activeNotifications.any { it.tag == taskId && it.id == TASK_PROGRESS_ID &&
+                    latestTask?.let {
+                        retainPausedIsland(
+                            it.status, XiaomiDownloadNotification.style(context) == DownloadNotificationStyle.SuperIsland,
+                        ) && it.fileName == paused.fileName && it.downloadedBytes == paused.downloadedBytes &&
+                            it.totalBytes == paused.totalBytes && latest.runtime[taskId]?.hlsFragments == transfer.hlsFragments
+                    } == true && manager.activeNotifications.any { it.tag == taskId && it.id == TASK_PROGRESS_ID &&
                         !it.notification.extras.getBoolean(EXTRA_COMPLETED_DOWNLOAD) }
             }) { manager.notify(taskId, TASK_PROGRESS_ID, it) }
         } else if (old.extras.getBoolean(EXTRA_PAUSED_DOWNLOAD) && task?.status != TaskStatus.Downloading) {
