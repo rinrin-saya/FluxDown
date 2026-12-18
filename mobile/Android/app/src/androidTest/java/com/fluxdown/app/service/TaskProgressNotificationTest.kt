@@ -456,7 +456,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
 
     fun testIslandBehaviorExpandsOnCompletionAndReopensAfterCancellation() {
         assertEquals(IslandBehaviorPolicy(false, false, "reopen"), islandBehaviorPolicy(completed = false))
-        assertEquals(IslandBehaviorPolicy(false, true, "reopen"), islandBehaviorPolicy(completed = true))
+        assertEquals(IslandBehaviorPolicy(true, true, "reopen"), islandBehaviorPolicy(completed = true))
     }
 
     fun testPauseAndResumeActionsCollapseExpandedIsland() {

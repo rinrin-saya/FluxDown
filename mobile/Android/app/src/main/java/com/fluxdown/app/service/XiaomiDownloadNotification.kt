@@ -25,7 +25,7 @@ internal data class IslandBehaviorPolicy(
 )
 
 internal fun islandBehaviorPolicy(completed: Boolean) = IslandBehaviorPolicy(
-    islandFirstFloat = false,
+    islandFirstFloat = completed,
     enableFloat = completed,
     reopen = "reopen",
 )
