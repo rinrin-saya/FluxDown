@@ -12,7 +12,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use fluxdown_engine::bt_config::BtConfig;
@@ -348,10 +348,8 @@ async fn run_scenario(
         .await
         .expect("engine");
 
-    // 排空进度/完成通道，防止通道塞满阻塞下载端。
-    if let Some(mut rx) = engine.manager.take_progress_rx() {
-        tokio::spawn(async move { while rx.recv().await.is_some() {} });
-    }
+    // 应用实际消费此进度流；记录任务对外发布的累计字节帧。
+    let mut progress_rx = engine.manager.take_progress_rx();
     let mut done_rx = engine.manager.take_done_rx().expect("done receiver");
 
     let hint = if use_hint { size as i64 } else { 0 };
@@ -368,6 +366,18 @@ async fn run_scenario(
         })
         .await
         .expect("create_task");
+    let observed_progress = Arc::new(AtomicI64::new(0));
+    if let Some(mut rx) = progress_rx.take() {
+        let observed = Arc::clone(&observed_progress);
+        let progress_task_id = task_id.clone();
+        tokio::spawn(async move {
+            while let Some(update) = rx.recv().await {
+                if update.task_id == progress_task_id {
+                    observed.fetch_max(update.downloaded_bytes, Ordering::SeqCst);
+                }
+            }
+        });
+    }
     eprintln!("[{name}] task={task_id} segments={segments} hint={hint}");
 
     // 等第一阶段并发爬升（最多 10s），再攒 1.5s 进度。
@@ -406,6 +416,16 @@ async fn run_scenario(
         let paused_task = engine.db.load_task_by_id(&task_id).await.unwrap().unwrap();
         let paused_bytes = paused_task.downloaded_bytes;
         if verify_cumulative_bytes {
+            let mut progress_waited = 0u64;
+            while observed_progress.load(Ordering::SeqCst) < paused_bytes && progress_waited < 5000 {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                progress_waited += 50;
+            }
+            assert_eq!(
+                observed_progress.load(Ordering::SeqCst),
+                paused_bytes,
+                "[{name}] the application progress stream must publish the flushed pause checkpoint"
+            );
             assert!(
                 paused_bytes > 0,
                 "[{name}] pause must retain a nonzero downloaded-byte checkpoint"
@@ -432,16 +452,20 @@ async fn run_scenario(
         let range_gets = gauge.range_gets.load(Ordering::SeqCst);
         let rejected = gauge.probe_rejections.load(Ordering::SeqCst);
         let resumed_segments = engine.db.load_segments(&task_id).await.unwrap();
+        let observed_bytes = observed_progress.load(Ordering::SeqCst);
         if verify_cumulative_bytes {
+            let segment_bytes = resumed_segments.iter().map(|s| s.downloaded_bytes).collect::<Vec<_>>();
             assert!(
-                resumed_task.downloaded_bytes > paused_bytes,
-                "[{name}] resumed bytes must include the paused checkpoint and keep growing:                  checkpoint={paused_bytes}, current={}, status={status}, error={:?},                  segments={:?}, peak={peak}, range_gets={range_gets}, full_gets={}, rejected={rejected}",
+                observed_bytes > paused_bytes,
+                concat!(
+                    "[{name}] resumed progress must include the paused checkpoint and keep growing: ",
+                    "checkpoint={paused_bytes}, observed={observed_bytes}, db={}, ",
+                    "status={status}, error={:?}, segments={:?}, peak={peak}, ",
+                    "range_gets={range_gets}, full_gets={}, rejected={rejected}"
+                ),
                 resumed_task.downloaded_bytes,
                 resumed_task.error_message,
-                resumed_segments
-                    .iter()
-                    .map(|s| s.downloaded_bytes)
-                    .collect::<Vec<_>>(),
+                segment_bytes,
                 gauge.full_gets.load(Ordering::SeqCst),
             );
         }
@@ -467,9 +491,18 @@ async fn run_scenario(
             task = engine.db.load_task_by_id(&task_id).await.unwrap().unwrap();
         }
         assert_eq!(task.status, 3, "[{name}] resumed transfer should complete");
+        let completed_segments = engine.db.load_segments(&task_id).await.unwrap();
+        let segment_bytes = completed_segments.iter().map(|s| s.downloaded_bytes).sum::<i64>();
+        assert_eq!(segment_bytes, size as i64, "[{name}] completed segment byte count");
+        let mut progress_waited = 0u64;
+        while observed_progress.load(Ordering::SeqCst) < size as i64 && progress_waited < 5000 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            progress_waited += 50;
+        }
         assert_eq!(
-            task.downloaded_bytes, size as i64,
-            "[{name}] completed byte count"
+            observed_progress.load(Ordering::SeqCst),
+            size as i64,
+            "[{name}] completed byte count in the application progress stream"
         );
         let actual = tokio::fs::read(work_dir.join("file.bin")).await.unwrap();
         assert_eq!(
