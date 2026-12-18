@@ -438,7 +438,10 @@ async fn run_scenario(
                 "[{name}] resumed bytes must include the paused checkpoint and keep growing:                  checkpoint={paused_bytes}, current={}, status={status}, error={:?},                  segments={:?}, peak={peak}, range_gets={range_gets}, full_gets={}, rejected={rejected}",
                 resumed_task.downloaded_bytes,
                 resumed_task.error_message,
-                resumed_segments.iter().map(|s| s.downloaded_bytes).collect::<Vec<_>>(),
+                resumed_segments
+                    .iter()
+                    .map(|s| s.downloaded_bytes)
+                    .collect::<Vec<_>>(),
                 gauge.full_gets.load(Ordering::SeqCst),
             );
         }
