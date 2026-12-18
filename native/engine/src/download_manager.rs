@@ -22121,6 +22121,56 @@ pub async fn progress_reporter(
                 } else {
                     None
                 };
+                // Persist both final byte counts before publishing completion and
+                // before releasing the snapshot gate. Otherwise a later snapshot
+                // can replace the completed frame with stale persisted progress.
+                // Unknown-size downloads resolve their total from the final count.
+                if update.status == 3 {
+                    if update.downloaded_bytes > 0 {
+                        // F009：同样走单调写入。完成写入是该任务进度的最终权威值
+                        // （= 文件总大小），用 MAX 语义后，任何在其之后才落库的陈旧
+                        // status=1 后台写入（携带更小的中途值）都会被钳制为 no-op，
+                        // 不会把已显示的 100% 覆盖回中途进度。
+                        if let Err(error) = db
+                            .update_task_progress_monotonic(&update.task_id, update.downloaded_bytes)
+                            .await
+                        {
+                            let span = tracing::error_span!(
+                                "progress_persistence",
+                                task_id = %update.task_id
+                            );
+                            let _guard = span.enter();
+                            crate::logger::report_error(
+                                "download-manager",
+                                "persist completed progress",
+                                &error,
+                            );
+                        }
+                    }
+                    // Use total_bytes when available; fall back to downloaded_bytes
+                    // for unknown-size downloads where total_bytes may still be 0.
+                    let final_total = if update.total_bytes > 0 {
+                        update.total_bytes
+                    } else {
+                        update.downloaded_bytes
+                    };
+                    if final_total > 0
+                        && let Err(error) = db
+                            .update_task_total_bytes(&update.task_id, final_total)
+                            .await
+                    {
+                        let span = tracing::error_span!(
+                            "progress_persistence",
+                            task_id = %update.task_id
+                        );
+                        let _guard = span.enter();
+                        crate::logger::report_error(
+                            "download-manager",
+                            "persist completed total bytes",
+                            &error,
+                        );
+                    }
+                }
                 if let Some(downloaded_bytes) = update.download_baseline {
                     sink.emit(EngineEvent::TaskTransferBaseline {
                         task_id: update.task_id.clone(),
@@ -22261,7 +22311,7 @@ pub async fn progress_reporter(
                 let tid = update.task_id.clone();
                 let dl = update.downloaded_bytes;
                 tokio::spawn(async move {
-                    // F009：单调写入。fire-and-forget 的 status=1 进度写入与下方
+                    // F009：单调写入。fire-and-forget 的 status=1 进度写入与上方
                     // awaited 的 status=3 完成写入竞争同一把 DB Connection 锁，
                     // 落库顺序不确定。一个先发起、携带中途较小 downloaded_bytes
                     // 的后台写入可能在完成写入之后才抢到锁，把 100% 覆盖回中途值。
@@ -22277,60 +22327,6 @@ pub async fn progress_reporter(
                     }
                 });
                 *task_last_save = now;
-            }
-        }
-
-        // When a task completes, persist final downloaded_bytes *and*
-        // total_bytes to DB so that subsequent app restarts load correct
-        // 100% progress.  For unknown-size downloads the total_bytes was 0
-        // during transfer but gets resolved to the actual file size upon
-        // completion — we must persist that final value too.
-        // Completion writes are awaited (not fire-and-forget) to guarantee
-        // the final values are persisted before we clean up state.
-        if update.status == 3 {
-            if update.downloaded_bytes > 0 {
-                // F009：同样走单调写入。完成写入是该任务进度的最终权威值
-                // （= 文件总大小），用 MAX 语义后，任何在其之后才落库的陈旧
-                // status=1 后台写入（携带更小的中途值）都会被钳制为 no-op，
-                // 不会把已显示的 100% 覆盖回中途进度。
-                if let Err(error) = db
-                    .update_task_progress_monotonic(&update.task_id, update.downloaded_bytes)
-                    .await
-                {
-                    let span = tracing::error_span!(
-                        "progress_persistence",
-                        task_id = %update.task_id
-                    );
-                    let _guard = span.enter();
-                    crate::logger::report_error(
-                        "download-manager",
-                        "persist completed progress",
-                        &error,
-                    );
-                }
-            }
-            // Use total_bytes when available; fall back to downloaded_bytes
-            // for unknown-size downloads where total_bytes may still be 0.
-            let final_total = if update.total_bytes > 0 {
-                update.total_bytes
-            } else {
-                update.downloaded_bytes
-            };
-            if final_total > 0
-                && let Err(error) = db
-                    .update_task_total_bytes(&update.task_id, final_total)
-                    .await
-            {
-                let span = tracing::error_span!(
-                    "progress_persistence",
-                    task_id = %update.task_id
-                );
-                let _guard = span.enter();
-                crate::logger::report_error(
-                    "download-manager",
-                    "persist completed total bytes",
-                    &error,
-                );
             }
         }
 
@@ -34473,6 +34469,79 @@ mod tests {
             .max()
             .unwrap_or_default();
         assert!((250_000..=1_000_000).contains(&peak), "peak speed {peak}");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn completion_progress_is_persisted_before_publication() {
+        struct SnapshotAtCompletion {
+            db: Db,
+            snapshots: mpsc::UnboundedSender<(i64, i64)>,
+        }
+
+        impl EventSink for SnapshotAtCompletion {
+            fn emit(&self, event: EngineEvent) {
+                let EngineEvent::TaskProgress {
+                    task_id, status: 3, ..
+                } = event
+                else {
+                    return;
+                };
+                // Test-only observer: freeze publication until the DB read finishes,
+                // so persistence after emit cannot accidentally satisfy the assertion.
+                let task = tokio::task::block_in_place(|| {
+                    tokio::runtime::Handle::current().block_on(self.db.load_task_by_id(&task_id))
+                })
+                .expect("read task at completion publication")
+                .expect("completed task exists");
+                self.snapshots
+                    .send((task.downloaded_bytes, task.total_bytes))
+                    .expect("snapshot observer is alive");
+            }
+        }
+
+        let db = Db::connect("sqlite::memory:").await.expect("connect DB");
+        let (snapshot_tx, mut snapshots) = mpsc::unbounded_channel();
+        let sink = Arc::new(SnapshotAtCompletion {
+            db: db.clone(),
+            snapshots: snapshot_tx,
+        });
+        let (tx, rx) = mpsc::channel(8);
+        let reporter = tokio::spawn(progress_reporter(rx, db.clone(), sink));
+        let final_bytes = 1_395_864_371;
+        let partial_bytes = final_bytes - 10_737_418;
+        for (id, total) in [("known-size", final_bytes), ("unknown-size", 0)] {
+            insert_task_at_status(&db, id, "/tmp", "archive.bin", 3).await;
+            db.update_task_progress(id, partial_bytes)
+                .await
+                .expect("seed last persisted sample");
+            db.update_task_total_bytes(id, total)
+                .await
+                .expect("seed total");
+            tx.send(ProgressUpdate {
+                task_id: id.to_owned(),
+                status: 3,
+                downloaded_bytes: final_bytes,
+                total_bytes: total,
+                ..Default::default()
+            })
+            .await
+            .expect("send completion");
+            let published = tokio::time::timeout(Duration::from_secs(5), snapshots.recv())
+                .await
+                .expect("completion published")
+                .expect("completion snapshot");
+            assert_eq!(published, (final_bytes, final_bytes), "{id}");
+            // A delayed active-progress write must still preserve the final count.
+            db.update_task_progress_monotonic(id, partial_bytes)
+                .await
+                .expect("persist delayed sample");
+            let task = db.load_task_by_id(id).await.unwrap().unwrap();
+            assert_eq!(task.status, 3);
+            assert_eq!(task.downloaded_bytes, final_bytes);
+            assert_eq!(task.total_bytes, final_bytes);
+        }
+        drop(tx);
+        reporter.await.expect("reporter finishes");
     }
 
     /// 在途整表快照期间，终态进度帧必须等快照发出后再发：读库早于落库的旧快照
