@@ -22132,7 +22132,10 @@ pub async fn progress_reporter(
                         // status=1 后台写入（携带更小的中途值）都会被钳制为 no-op，
                         // 不会把已显示的 100% 覆盖回中途进度。
                         if let Err(error) = db
-                            .update_task_progress_monotonic(&update.task_id, update.downloaded_bytes)
+                            .update_task_progress_monotonic(
+                                &update.task_id,
+                                update.downloaded_bytes,
+                            )
                             .await
                         {
                             let span = tracing::error_span!(
