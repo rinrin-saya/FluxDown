@@ -1,6 +1,8 @@
 package com.fluxdown.app.service
 
 import com.fluxdown.app.data.NotificationStyleChoice
+import com.fluxdown.core.format.Format
+import kotlin.math.roundToInt
 
 /** User choice resolved against the device's available notification capabilities. */
 internal enum class DownloadNotificationStyle { SuperIsland, LiveActivity, Ordinary }
@@ -49,12 +51,13 @@ internal fun islandActionStyle(index: Int, completed: Boolean, paused: Boolean):
 /** Completion is definitive even for transfers whose byte count was unknown. */
 internal fun islandRightProgress(completed: Boolean, progress: Int?): Int? = if (completed) 100 else progress
 
-// speedText can also carry a localized pause message. Only adapt a numeric download rate.
-private val decimalIslandSpeed = Regex("""[0-9]+\.[0-9]+ [A-Za-z]+/s""")
-
-internal fun islandLeftLabel(completed: Boolean, title: String, speedText: String?): String {
-    if (completed || speedText == null) return title
-    // Some island text views draw an ASCII decimal point like a colon. Use SMALL FULL STOP
-    // for this label only, keeping the formatter's precision, trailing zeros and unit.
-    return if (decimalIslandSpeed.matches(speedText)) speedText.replace('.', '\uFE52') else speedText
+/**
+ * Collapsed island speed: a whole number in the formatter's own unit, so the narrow label never has to
+ * draw a decimal separator. The unit and its scale stay exactly as [Format] picks them, and a positive
+ * rate never rounds down to zero because the scaled value is always at least 1.
+ */
+internal fun islandSpeedLabel(bps: Long): String {
+    val speed = Format.speedOrZero(bps)
+    val whole = speed.value.toDoubleOrNull()?.roundToInt() ?: return speed.toString()
+    return "$whole ${speed.unit}"
 }

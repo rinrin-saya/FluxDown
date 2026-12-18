@@ -220,7 +220,7 @@ internal object XiaomiDownloadNotification {
     }
 
     internal fun collapsedIslandLeftText(completed: Boolean, title: String, speedText: String?): JSONObject =
-        collapsedIslandText(islandLeftLabel(completed, title, speedText))
+        collapsedIslandText(if (completed) title else speedText ?: title)
 
     // Explicit null keeps the initial light face on compatible HyperOS builds. Omitting the key
     // defaults to false and can switch to demibold when either side is updated.

@@ -479,7 +479,7 @@ internal fun buildTaskProgressNotification(
         XiaomiDownloadNotification.apply(
             builder, context, transfer.fraction, transfer.taskId,
             detailText = focusDownloadDetails(context, transfer),
-            speedText = if (paused) context.str(R.string.statusPaused) else focusDownloadSpeed(transfer.speedBps),
+            speedText = if (paused) context.str(R.string.statusPaused) else islandSpeedLabel(transfer.speedBps),
             paused = paused,
         )
     }
