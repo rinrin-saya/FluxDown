@@ -110,11 +110,11 @@ class DownloadService : Service() {
             when (intent.action) {
                 ACTION_DISMISS_TASK_PROGRESS -> {
                     val taskId = intent.data?.lastPathSegment ?: return
-                    val notice = shownTasks.remove(taskId) ?: return
+                    val notice = shownTasks.remove(taskId)
                     taskProgressSelection.dismiss(taskId)
-                    // A progress update can slip in between the swipe and delivery of its delete intent.
+                    // Paused island cards can outlive their in-memory notice record.
                     if (!hasCompletedTaskNotification(taskId)) notificationManager.cancel(taskId, TASK_PROGRESS_ID)
-                    notice.release()
+                    notice?.release()
                 }
                 NotificationManager.ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED -> {
                     if (intent.getStringExtra(NotificationManager.EXTRA_NOTIFICATION_CHANNEL_ID) != TASK_PROGRESS_CHANNEL) return

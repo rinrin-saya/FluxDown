@@ -120,17 +120,17 @@ class DownloadNotificationPolicyTest {
         }
     }
 
-    @Test fun collapsedSpeedLabelKeepsFractionalPrecisionInTheFormatterUnit() {
+    @Test fun collapsedSpeedLabelOmitsOnlyZeroFractions() {
         for (units in FileSizeUnits.entries) withUnits(units) {
             val kb = if (units == FileSizeUnits.Iec) "KiB/s" else "KB/s"
             val mb = if (units == FileSizeUnits.Iec) "MiB/s" else "MB/s"
             val tb = if (units == FileSizeUnits.Iec) "TiB/s" else "TB/s"
             for ((bps, expected) in listOf(
                 0L to "0 B/s", 1L to "1 B/s", 1_023L to "1023 B/s",
-                1_024L to "1.00 $kb", 1_536L to "1.50 $kb", 2_048L to "2.00 $kb",
+                1_024L to "1 $kb", 1_536L to "1.50 $kb", 2_048L to "2 $kb",
                 314_368L to "307 $kb", 438_272L to "428 $kb",
-                1_646_264L to "1.57 $mb", 20_971_520L to "20.0 $mb", 21_076_378L to "20.1 $mb",
-                1_099_511_627_776L to "1.00 $tb",
+                1_646_264L to "1.57 $mb", 20_971_520L to "20 $mb", 21_076_378L to "20.1 $mb",
+                1_099_511_627_776L to "1 $tb",
             )) {
                 assertEquals(expected, islandSpeedLabel(bps))
             }

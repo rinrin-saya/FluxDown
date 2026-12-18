@@ -454,16 +454,32 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertFalse(openButton.has("progressInfo"))
     }
 
+    fun testIslandBehaviorExpandsOnCompletionAndReopensAfterCancellation() {
+        assertEquals(IslandBehaviorPolicy(false, false, "reopen"), islandBehaviorPolicy(completed = false))
+        assertEquals(IslandBehaviorPolicy(false, true, "reopen"), islandBehaviorPolicy(completed = true))
+    }
+
+    fun testPauseAndResumeActionsCollapseExpandedIsland() {
+        for (paused in listOf(false, true)) {
+            val action = XiaomiDownloadNotification.actionReference(
+                "pause-resume", "action", islandActionStyle(0, completed = false, paused = paused),
+            )
+            assertTrue(action.getBoolean("clickWithCollapse"))
+        }
+        val defaultAction = XiaomiDownloadNotification.actionReference("other", "action", IslandActionStyle.Default)
+        assertFalse(defaultAction.getBoolean("clickWithCollapse"))
+    }
+
     fun testDownloadingIslandUsesNeutralTextAndSpeedWithoutArrow() {
         val unit = Format.speedOrZero(2048).unit
         val speed = islandSpeedLabel(2048)
-        assertEquals("2.00 $unit", speed)
+        assertEquals("2 $unit", speed)
         assertEquals(Format.speedOrZero(2048).toString(), focusDownloadSpeed(2048))
         for (name in listOf("archive.zip", "下载  文件.tar.gz", "مستند.zip")) {
             val island = XiaomiDownloadNotification.collapsedIslandContent(false, name, speed, 31)
             val big = island.getJSONObject("bigIslandArea")
             val left = big.getJSONObject("imageTextInfoLeft").getJSONObject("textInfo")
-            assertEquals("2.00 $unit", left.getString("title"))
+            assertEquals("2 $unit", left.getString("title"))
             assertEquals(false, left.get("narrowFont"))
             assertFalse(left.getBoolean("showHighlightColor"))
             val right = big.getJSONObject("progressTextInfo")

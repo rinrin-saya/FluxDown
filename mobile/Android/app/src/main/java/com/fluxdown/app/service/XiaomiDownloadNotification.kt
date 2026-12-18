@@ -18,6 +18,18 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 
+internal data class IslandBehaviorPolicy(
+    val islandFirstFloat: Boolean,
+    val enableFloat: Boolean,
+    val reopen: String,
+)
+
+internal fun islandBehaviorPolicy(completed: Boolean) = IslandBehaviorPolicy(
+    islandFirstFloat = false,
+    enableFloat = completed,
+    reopen = "reopen",
+)
+
 internal object XiaomiDownloadNotification {
     private const val TAG = "FluxDownIsland"
     internal const val PICTURE_KEY = "miui.focus.pic_fluxdown"
@@ -109,6 +121,7 @@ internal object XiaomiDownloadNotification {
             val progress = fraction?.coerceIn(0f, 1f)?.times(100)?.toInt()
             val percent = progress?.let { "$it%" }
             val completed = notification.extras.getBoolean(EXTRA_COMPLETED_DOWNLOAD)
+            val behavior = islandBehaviorPolicy(completed)
             val pictures = islandPictures(context)
             val actions = Bundle()
             val references = JSONArray()
@@ -122,7 +135,8 @@ internal object XiaomiDownloadNotification {
                 .put("notifyId", identity).put("orderId", identity).put("ticker", percent ?: title)
                 .put("tickerPic", PICTURE_KEY).put("tickerPicDark", PICTURE_KEY).put("aodTitle", percent ?: title).put("aodPic", PICTURE_KEY)
                 .put("showSmallIcon", false)
-                .put("isShowNotification", true).put("enableFloat", false).put("islandFirstFloat", false)
+                .put("isShowNotification", true).put("enableFloat", behavior.enableFloat)
+                .put("islandFirstFloat", behavior.islandFirstFloat).put("reopen", behavior.reopen)
                 .put("param_island", island)
             val (cardTitle, cardDetails) = expandedFocusCardText(
                 completed, title, body, detailText, completedDetailText, percent,
@@ -244,7 +258,7 @@ internal object XiaomiDownloadNotification {
         val reference = JSONObject()
             .put("type", if (completedButton) 2 else 0)
             .put("action", key)
-            .put("clickWithCollapse", completedButton)
+            .put("clickWithCollapse", style != IslandActionStyle.Default)
         // SystemUI also uses the title as the accessible label when rebuilding icon actions.
         if (style != IslandActionStyle.Default) reference.put("actionTitle", title?.toString().orEmpty())
         when (style) {

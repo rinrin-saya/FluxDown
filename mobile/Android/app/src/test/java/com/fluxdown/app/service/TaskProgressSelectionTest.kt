@@ -46,6 +46,15 @@ class TaskProgressSelectionTest {
         assertEquals(listOf("a"), ids(selection, listOf(task)))
     }
 
+    @Test fun dismissedPausedTaskCanNotifyAgainAfterResume() {
+        val selection = TaskProgressSelection()
+        val paused = transfer("task", TaskStatus.Paused)
+        selection.dismiss(paused.taskId)
+
+        assertEquals(emptyList<String>(), ids(selection, listOf(paused)))
+        assertEquals(listOf("task"), ids(selection, listOf(paused.copy(status = TaskStatus.Downloading))))
+    }
+
     private fun ids(selection: TaskProgressSelection, transfers: List<Transfer>, shown: Set<String> = emptySet()) =
         selection.select(transfers, shown).map { it.taskId }
 

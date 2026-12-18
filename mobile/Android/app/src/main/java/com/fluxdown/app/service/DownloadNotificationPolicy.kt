@@ -107,4 +107,5 @@ internal fun islandActionStyle(index: Int, completed: Boolean, paused: Boolean):
 internal fun islandRightProgress(completed: Boolean, progress: Int?): Int? = if (completed) 100 else progress
 
 /** Preserve the formatter's standard decimal point, fractional precision and units. */
-internal fun islandSpeedLabel(bps: Long): String = Format.speedOrZero(bps).toString()
+internal fun islandSpeedLabel(bps: Long): String =
+    Format.speedOrZero(bps).toString().replace(Regex("""[.]0+(?= [A-Za-z]+/s$)"""), "")
