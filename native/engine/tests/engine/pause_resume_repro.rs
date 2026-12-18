@@ -417,7 +417,8 @@ async fn run_scenario(
         let paused_bytes = paused_task.downloaded_bytes;
         if verify_cumulative_bytes {
             let mut progress_waited = 0u64;
-            while observed_progress.load(Ordering::SeqCst) < paused_bytes && progress_waited < 5000 {
+            while observed_progress.load(Ordering::SeqCst) < paused_bytes && progress_waited < 5000
+            {
                 tokio::time::sleep(Duration::from_millis(50)).await;
                 progress_waited += 50;
             }
@@ -454,7 +455,10 @@ async fn run_scenario(
         let resumed_segments = engine.db.load_segments(&task_id).await.unwrap();
         let observed_bytes = observed_progress.load(Ordering::SeqCst);
         if verify_cumulative_bytes {
-            let segment_bytes = resumed_segments.iter().map(|s| s.downloaded_bytes).collect::<Vec<_>>();
+            let segment_bytes = resumed_segments
+                .iter()
+                .map(|s| s.downloaded_bytes)
+                .collect::<Vec<_>>();
             assert!(
                 observed_bytes > paused_bytes,
                 concat!(
@@ -492,8 +496,14 @@ async fn run_scenario(
         }
         assert_eq!(task.status, 3, "[{name}] resumed transfer should complete");
         let completed_segments = engine.db.load_segments(&task_id).await.unwrap();
-        let segment_bytes = completed_segments.iter().map(|s| s.downloaded_bytes).sum::<i64>();
-        assert_eq!(segment_bytes, size as i64, "[{name}] completed segment byte count");
+        let segment_bytes = completed_segments
+            .iter()
+            .map(|s| s.downloaded_bytes)
+            .sum::<i64>();
+        assert_eq!(
+            segment_bytes, size as i64,
+            "[{name}] completed segment byte count"
+        );
         let mut progress_waited = 0u64;
         while observed_progress.load(Ordering::SeqCst) < size as i64 && progress_waited < 5000 {
             tokio::time::sleep(Duration::from_millis(50)).await;
