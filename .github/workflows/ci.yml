@@ -548,7 +548,7 @@ jobs:
           cargo test --locked -p fluxdown_engine --lib terminal_progress_waits_for_in_flight_snapshot
           cargo test --locked -p fluxdown_engine --lib active_progress_does_not_wait_for_snapshot
           cargo test --locked -p fluxdown_engine --lib tasks_snapshot_holds_event_order_gate
-          cargo test --locked -p fluxdown_engine --test pause_resume_repro pause_resume_keeps_cumulative_bytes_and_final_artifact -- --ignored
+          cargo test --locked -p fluxdown_engine --test engine pause_resume_keeps_cumulative_bytes_and_final_artifact -- --ignored --nocapture
       - name: Gradle test + assemble + lint
         run: >-
           ./gradlew --no-daemon -Pfluxdown.abis=arm64-v8a -Pfluxdown.ciMavenCentralMirror=true -Pfluxdown.version="$FLUXDOWN_APP_VERSION"
