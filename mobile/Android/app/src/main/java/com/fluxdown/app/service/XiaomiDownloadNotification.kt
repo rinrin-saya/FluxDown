@@ -155,7 +155,7 @@ internal object XiaomiDownloadNotification {
         } catch (e: Exception) { Log.w(TAG, "Cannot build Xiaomi download template; keeping native notification", e) }
     }
 
-    /** The big island keeps its right-side ring on completion. The small island returns to the app icon. */
+    /** The big island keeps its right-side ring on completion and the compact island keeps its dedicated artwork. */
     internal fun collapsedIslandContent(
         completed: Boolean, title: String, speedText: String?, progress: Int?, paused: Boolean = false,
     ): JSONObject {
