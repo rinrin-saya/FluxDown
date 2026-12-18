@@ -86,33 +86,33 @@ class DownloadNotificationPolicyTest {
         }
     }
 
-    @Test fun collapsedSpeedLabelIsAWholeNumberInTheFormatterUnit() {
+    @Test fun collapsedSpeedLabelKeepsFractionalPrecisionInTheFormatterUnit() {
         for (units in FileSizeUnits.entries) withUnits(units) {
             val kb = if (units == FileSizeUnits.Iec) "KiB/s" else "KB/s"
             val mb = if (units == FileSizeUnits.Iec) "MiB/s" else "MB/s"
             val tb = if (units == FileSizeUnits.Iec) "TiB/s" else "TB/s"
             for ((bps, expected) in listOf(
                 0L to "0 B/s", 1L to "1 B/s", 1_023L to "1023 B/s",
-                1_024L to "1 $kb", 1_536L to "2 $kb", 2_048L to "2 $kb",
+                1_024L to "1﹒00 $kb", 1_536L to "1﹒50 $kb", 2_048L to "2﹒00 $kb",
                 314_368L to "307 $kb", 438_272L to "428 $kb",
-                1_646_264L to "2 $mb", 20_971_520L to "20 $mb", 21_076_378L to "20 $mb",
-                1_099_511_627_776L to "1 $tb",
+                1_646_264L to "1﹒57 $mb", 20_971_520L to "20﹒0 $mb", 21_076_378L to "20﹒1 $mb",
+                1_099_511_627_776L to "1﹒00 $tb",
             )) {
                 assertEquals(expected, islandSpeedLabel(bps))
             }
         }
     }
 
-    @Test fun collapsedSpeedLabelNeverCarriesASeparatorOrDropsAPositiveRate() {
-        val shape = Regex("""[0-9]+ [A-Za-z]+/s""")
+    @Test fun collapsedSpeedLabelNeverUsesAClockSeparatorOrDropsAPositiveRate() {
+        val shape = Regex("""[0-9]+(?:﹒[0-9]+)? [A-Za-z]+/s""")
         for (units in FileSizeUnits.entries) withUnits(units) {
             for (bps in listOf(
-                0L, 1L, 512L, 1_023L, 1_024L, 1_536L, 2_048L, 100_000L,
-                314_368L, 438_272L, 1_646_264L, 21_076_378L, 1_099_511_627_776L,
+                Long.MIN_VALUE, -1L, 0L, 1L, 512L, 1_023L, 1_024L, 1_536L, 2_048L, 100_000L,
+                314_368L, 438_272L, 1_646_264L, 21_076_378L, 1_099_511_627_776L, Long.MAX_VALUE,
             )) {
                 val label = islandSpeedLabel(bps)
                 assertTrue(label, shape.matches(label))
-                assertFalse(label, label.any { it == '.' || it == ':' || it == '\uFE52' })
+                assertFalse(label, label.any { it == '.' || it == ':' })
                 if (bps > 0) assertFalse(label, label.startsWith("0 "))
             }
         }
@@ -121,9 +121,9 @@ class DownloadNotificationPolicyTest {
     @Test fun collapsedSpeedLabelLeavesTheExpandedPrecisionAlone() {
         withUnits(FileSizeUnits.Legacy) {
             assertEquals("1.57 MB/s", Format.speedOrZero(1_646_264L).toString())
-            assertEquals("2 MB/s", islandSpeedLabel(1_646_264L))
+            assertEquals("1﹒57 MB/s", islandSpeedLabel(1_646_264L))
             assertEquals("20.1 MB/s", Format.speedOrZero(21_076_378L).toString())
-            assertEquals("20 MB/s", islandSpeedLabel(21_076_378L))
+            assertEquals("20﹒1 MB/s", islandSpeedLabel(21_076_378L))
         }
     }
 

@@ -2,7 +2,6 @@ package com.fluxdown.app.service
 
 import com.fluxdown.app.data.NotificationStyleChoice
 import com.fluxdown.core.format.Format
-import kotlin.math.roundToInt
 
 /** User choice resolved against the device's available notification capabilities. */
 internal enum class DownloadNotificationStyle { SuperIsland, LiveActivity, Ordinary }
@@ -52,12 +51,8 @@ internal fun islandActionStyle(index: Int, completed: Boolean, paused: Boolean):
 internal fun islandRightProgress(completed: Boolean, progress: Int?): Int? = if (completed) 100 else progress
 
 /**
- * Collapsed island speed: a whole number in the formatter's own unit, so the narrow label never has to
- * draw a decimal separator. The unit and its scale stay exactly as [Format] picks them, and a positive
- * rate never rounds down to zero because the scaled value is always at least 1.
+ * Preserve the formatter's fractional precision and units. Use SMALL FULL STOP for the collapsed
+ * HyperOS speed label's decimal separator while keeping its existing typeface.
  */
-internal fun islandSpeedLabel(bps: Long): String {
-    val speed = Format.speedOrZero(bps)
-    val whole = speed.value.toDoubleOrNull()?.roundToInt() ?: return speed.toString()
-    return "$whole ${speed.unit}"
-}
+internal fun islandSpeedLabel(bps: Long): String =
+    Format.speedOrZero(bps).toString().replace('.', '\uFE52')
