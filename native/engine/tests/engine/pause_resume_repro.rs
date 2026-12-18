@@ -429,15 +429,19 @@ async fn run_scenario(
         let peak = gauge.peak.load(Ordering::SeqCst);
         let resumed_task = engine.db.load_task_by_id(&task_id).await.unwrap().unwrap();
         let status = resumed_task.status;
+        let range_gets = gauge.range_gets.load(Ordering::SeqCst);
+        let rejected = gauge.probe_rejections.load(Ordering::SeqCst);
+        let resumed_segments = engine.db.load_segments(&task_id).await.unwrap();
         if verify_cumulative_bytes {
             assert!(
                 resumed_task.downloaded_bytes > paused_bytes,
-                "[{name}] resumed bytes must include the paused checkpoint and keep growing: {paused_bytes} -> {}",
+                "[{name}] resumed bytes must include the paused checkpoint and keep growing:                  checkpoint={paused_bytes}, current={}, status={status}, error={:?},                  segments={:?}, peak={peak}, range_gets={range_gets}, full_gets={}, rejected={rejected}",
                 resumed_task.downloaded_bytes,
+                resumed_task.error_message,
+                resumed_segments.iter().map(|s| s.downloaded_bytes).collect::<Vec<_>>(),
+                gauge.full_gets.load(Ordering::SeqCst),
             );
         }
-        let range_gets = gauge.range_gets.load(Ordering::SeqCst);
-        let rejected = gauge.probe_rejections.load(Ordering::SeqCst);
         eprintln!(
             "[{name}] cycle{cycle} resume: peak={peak}, range_gets={range_gets}, \
              full_gets={}, probe_rejections={rejected}, status={status}",
