@@ -33,9 +33,13 @@ internal fun shouldUseLiveActivity(
 ): Boolean = liveActivityAvailable && resolved == DownloadNotificationStyle.LiveActivity &&
     preferred != NotificationStyleChoice.Standard
 
-/** Pausing an existing Xiaomi task retains its card without retaining the download service. */
+/** Keep the paused card while a resume moves through its pending/preparing states. */
 internal fun retainPausedIsland(status: TaskStatus?, island: Boolean): Boolean =
-    island && status == TaskStatus.Paused
+    island && (status == TaskStatus.Pending || status == TaskStatus.Preparing || status == TaskStatus.Paused)
+
+/** Keep the same task notification key until an active transfer updates it. */
+internal fun retainTaskProgressIsland(status: TaskStatus?, island: Boolean): Boolean =
+    island && (retainPausedIsland(status, true) || status == TaskStatus.Downloading)
 
 internal data class PausedIslandTaskProgress(
     val fileName: String,
@@ -88,12 +92,13 @@ internal fun pausedIslandNotificationNeedsRefresh(
 internal fun completedNotificationIncludesShare(style: DownloadNotificationStyle): Boolean =
     style != DownloadNotificationStyle.SuperIsland
 
-internal enum class IslandActionStyle { Default, Pause, Resume, Open }
+internal enum class IslandActionStyle { Default, Pause, Resume, Complete, Open }
 
-/** Only the first notification action represents the task's primary control. */
+/** Completed cards expose Finish then Open; active cards keep Pause/Resume as their primary control. */
 internal fun islandActionStyle(index: Int, completed: Boolean, paused: Boolean): IslandActionStyle = when {
+    completed && index == 0 -> IslandActionStyle.Complete
+    completed && index == 1 -> IslandActionStyle.Open
     index != 0 -> IslandActionStyle.Default
-    completed -> IslandActionStyle.Open
     paused -> IslandActionStyle.Resume
     else -> IslandActionStyle.Pause
 }

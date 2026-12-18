@@ -68,12 +68,16 @@ class DownloadNotificationPolicyTest {
         assertFalse(shouldUseLiveActivity(NotificationStyleChoice.LiveActivity, DownloadNotificationStyle.Ordinary, false))
     }
 
-    @Test fun pausingRetainsOnlySuperIslandCards() {
-        for (status in com.fluxdown.core.model.TaskStatus.entries) {
-            assertEquals(status == com.fluxdown.core.model.TaskStatus.Paused, retainPausedIsland(status, true))
+    @Test fun pausedIslandSurvivesResumeStatesUntilTheActiveNoticeTakesOver() {
+        val pausedOrResuming = setOf(TaskStatus.Pending, TaskStatus.Preparing, TaskStatus.Paused)
+        for (status in TaskStatus.entries) {
+            assertEquals(status in pausedOrResuming, retainPausedIsland(status, true))
+            assertEquals(status in pausedOrResuming || status == TaskStatus.Downloading, retainTaskProgressIsland(status, true))
             assertFalse(retainPausedIsland(status, false))
+            assertFalse(retainTaskProgressIsland(status, false))
         }
         assertFalse(retainPausedIsland(null, true))
+        assertFalse(retainTaskProgressIsland(null, true))
     }
 
     @Test fun pausedIslandSyncKeyTracksPausedCheckpointsWithoutWatchingActiveTicks() {
@@ -103,9 +107,10 @@ class DownloadNotificationPolicyTest {
     @Test fun primaryIslandActionFollowsTaskState() {
         assertEquals(IslandActionStyle.Pause, islandActionStyle(0, completed = false, paused = false))
         assertEquals(IslandActionStyle.Resume, islandActionStyle(0, completed = false, paused = true))
-        assertEquals(IslandActionStyle.Open, islandActionStyle(0, completed = true, paused = false))
+        assertEquals(IslandActionStyle.Complete, islandActionStyle(0, completed = true, paused = false))
+        assertEquals(IslandActionStyle.Open, islandActionStyle(1, completed = true, paused = false))
         assertEquals(IslandActionStyle.Default, islandActionStyle(1, completed = false, paused = true))
-        assertEquals(IslandActionStyle.Default, islandActionStyle(1, completed = true, paused = false))
+        assertEquals(IslandActionStyle.Default, islandActionStyle(2, completed = true, paused = false))
     }
 
     @Test fun bigIslandOnlyForcesFullProgressOnCompletion() {

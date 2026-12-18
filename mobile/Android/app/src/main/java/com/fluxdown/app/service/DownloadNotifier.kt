@@ -65,6 +65,7 @@ object NotificationIntents {
     const val ACTION_OPEN = "com.fluxdown.app.action.OPEN_FROM_NOTIFICATION"
     internal const val ACTION_OPEN_FILE = "com.fluxdown.app.action.OPEN_NOTIFICATION_FILE"
     internal const val ACTION_SHARE = "com.fluxdown.app.action.SHARE_NOTIFICATION_TASK"
+    internal const val ACTION_DISMISS_COMPLETED = "com.fluxdown.app.action.DISMISS_COMPLETED_NOTIFICATION"
     const val EXTRA_TASK = "fluxdown.task"
     const val EXTRA_HOST = "fluxdown.host"
     internal const val EXTRA_COMPLETED_ID = "fluxdown.completedNotificationId"
@@ -464,6 +465,10 @@ object DownloadNotifier {
             applyDownloadProgressStyle(builder, fraction = 1f, ongoing = true)
         }
         val style = XiaomiDownloadNotification.style(context)
+        if (style == DownloadNotificationStyle.SuperIsland) {
+            builder.addAction(0, context.str(R.string.statusCompleted),
+                CompletedNotificationActivity.dismissPending(context, code, identity, postedTag, postedId))
+        }
         if ((withActions || style == DownloadNotificationStyle.SuperIsland) && task != null) {
             addFileActions(
                 builder, context, hostId, task, code, identity, postedTag, postedId,
@@ -479,7 +484,7 @@ object DownloadNotifier {
 
     /** Action buttons do not auto-cancel ongoing notifications; remove only the card that was tapped. */
     internal fun dismissCompletedNotification(context: Context, intent: Intent) {
-        if (!NotificationIntents.accepts(intent)) return
+        if (!NotificationIntents.accepts(intent) && intent.action != NotificationIntents.ACTION_DISMISS_COMPLETED) return
         val tag = intent.getStringExtra(NotificationIntents.EXTRA_COMPLETED_TAG) ?: return
         NotificationManagerCompat.from(context).cancel(tag, intent.getIntExtra(NotificationIntents.EXTRA_COMPLETED_ID, NOTIFICATION_ID))
     }

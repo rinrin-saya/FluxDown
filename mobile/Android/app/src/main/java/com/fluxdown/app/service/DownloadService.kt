@@ -311,12 +311,12 @@ class DownloadService : Service() {
             val completing = Build.VERSION.SDK_INT >= 36 && state.task(taskId)?.status == TaskStatus.Completed &&
                 state.preferences.bool("download.notify_on_complete", true) &&
                 (!DownloadNotifier.foreground || XiaomiDownloadNotification.style(this) == DownloadNotificationStyle.SuperIsland)
-            val retainPaused = notice.island && retainPausedIsland(
+            val retainIsland = notice.island && retainTaskProgressIsland(
                 state.task(taskId)?.status, XiaomiDownloadNotification.style(this) == DownloadNotificationStyle.SuperIsland,
             )
-            if (!retainPaused && !completing && !hasCompletedTaskNotification(taskId)) notificationManager.cancel(taskId, TASK_PROGRESS_ID)
-            // Retained paused cards still use these PendingIntents after the foreground service stops.
-            if (!retainPaused) notice.release()
+            if (!retainIsland && !completing && !hasCompletedTaskNotification(taskId)) notificationManager.cancel(taskId, TASK_PROGRESS_ID)
+            // Keep actions valid until the active transfer updates this same tag/id.
+            if (!retainIsland) notice.release()
             posted.remove()
         }
     }
@@ -689,7 +689,9 @@ internal suspend fun syncPausedIslandNotifications(
                     } == true && manager.activeNotifications.any { it.tag == taskId && it.id == TASK_PROGRESS_ID &&
                         !it.notification.extras.getBoolean(EXTRA_COMPLETED_DOWNLOAD) }
             }) { manager.notify(taskId, TASK_PROGRESS_ID, it) }
-        } else if (old.extras.getBoolean(EXTRA_PAUSED_DOWNLOAD) && task?.status != TaskStatus.Downloading) {
+        } else if (old.extras.getBoolean(EXTRA_PAUSED_DOWNLOAD) &&
+            task?.status != TaskStatus.Downloading && !retainPausedIsland(task?.status, island)
+        ) {
             manager.cancel(taskId, TASK_PROGRESS_ID)
         }
     }

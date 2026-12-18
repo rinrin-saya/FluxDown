@@ -18,6 +18,10 @@ class CompletedNotificationActivity : Activity() {
         super.onCreate(savedInstanceState)
         DownloadNotifier.dismissCompletedNotification(this, intent)
         if (savedInstanceState != null) return
+        if (intent.action == NotificationIntents.ACTION_DISMISS_COMPLETED) {
+            finish()
+            return
+        }
         val target = IntentCompat.getParcelableExtra(intent, EXTRA_TARGET, Intent::class.java)
         if (target == null) {
             finish()
@@ -62,6 +66,19 @@ class CompletedNotificationActivity : Activity() {
                 .putExtra(EXTRA_TARGET, target)
                 .apply { clipData = target.clipData ?: target.data?.let { android.content.ClipData.newRawUri(null, it) } }
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                .putExtra(NotificationIntents.EXTRA_COMPLETED_TAG, tag)
+                .putExtra(NotificationIntents.EXTRA_COMPLETED_ID, id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return PendingIntent.getActivity(context, code, request,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        }
+
+        internal fun dismissPending(
+            context: Context, code: Int, identity: Uri, tag: String, id: Int,
+        ): PendingIntent {
+            val request = Intent(context, CompletedNotificationActivity::class.java)
+                .setAction(NotificationIntents.ACTION_DISMISS_COMPLETED)
+                .setData(identity)
                 .putExtra(NotificationIntents.EXTRA_COMPLETED_TAG, tag)
                 .putExtra(NotificationIntents.EXTRA_COMPLETED_ID, id)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

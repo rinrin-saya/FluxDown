@@ -240,11 +240,11 @@ internal object XiaomiDownloadNotification {
         title: CharSequence?,
         style: IslandActionStyle,
     ): JSONObject {
-        val completedOpen = style == IslandActionStyle.Open
+        val completedButton = style == IslandActionStyle.Complete || style == IslandActionStyle.Open
         val reference = JSONObject()
-            .put("type", if (completedOpen) 2 else 0)
+            .put("type", if (completedButton) 2 else 0)
             .put("action", key)
-            .put("clickWithCollapse", completedOpen)
+            .put("clickWithCollapse", completedButton)
         // SystemUI also uses the title as the accessible label when rebuilding icon actions.
         if (style != IslandActionStyle.Default) reference.put("actionTitle", title?.toString().orEmpty())
         when (style) {
@@ -255,6 +255,7 @@ internal object XiaomiDownloadNotification {
                     .put("actionTitleColor", "#FFFFFF")
                     .put("actionTitleColorDark", "#FFFFFF")
             }
+            IslandActionStyle.Complete -> Unit
             IslandActionStyle.Pause -> reference.put("actionIcon", PAUSE_ICON_KEY)
                 .put("actionIconDark", PAUSE_ICON_DARK_KEY)
             IslandActionStyle.Resume -> reference.put("actionIcon", RESUME_ICON_KEY)

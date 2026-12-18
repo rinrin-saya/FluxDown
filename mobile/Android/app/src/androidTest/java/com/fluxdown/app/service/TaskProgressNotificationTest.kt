@@ -410,7 +410,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertTrue(details.contains(" | 1.57 $unit | "))
     }
 
-    fun testCompletedBigIslandShowsFullRingAndKeepsOpenAtBottom() {
+    fun testCompletedBigIslandShowsFullRingAndFinishThenOpenButtons() {
         val title = context.str(R.string.downloadCompleted)
         for (progress in listOf(100, null, 31)) {
             val island = XiaomiDownloadNotification.collapsedIslandContent(true, title, null, progress)
@@ -424,16 +424,34 @@ class TaskProgressNotificationTest : AndroidTestCase() {
             assertFalse(small.has("combinePicInfo"))
             assertEquals(XiaomiDownloadNotification.PICTURE_KEY, small.getJSONObject("picInfo").getString("pic"))
         }
-        val open = XiaomiDownloadNotification.actionReference(
-            "miui.focus.action_fluxdown_open", context.str(R.string.mobileNotifActionOpen), IslandActionStyle.Open,
+        val finishKey = "miui.focus.action_fluxdown_finish"
+        val openKey = "miui.focus.action_fluxdown_open"
+        val finish = XiaomiDownloadNotification.actionReference(
+            finishKey, context.str(R.string.statusCompleted),
+            islandActionStyle(0, completed = true, paused = false),
         )
-        val card = XiaomiDownloadNotification.expandedFocusCardContent("archive.zip", "100%", JSONArray().put(open), completed = true)
+        val open = XiaomiDownloadNotification.actionReference(
+            openKey, context.str(R.string.mobileNotifActionOpen),
+            islandActionStyle(1, completed = true, paused = false),
+        )
+        val card = XiaomiDownloadNotification.expandedFocusCardContent(
+            "archive.zip", "100%", JSONArray().put(finish).put(open), completed = true,
+        )
         assertFalse(card.has("actions"))
         assertFalse(card.has("progressInfo"))
-        val button = card.getJSONArray("textButton").getJSONObject(0)
-        assertEquals(1, card.getJSONArray("textButton").length())
-        assertFalse(button.has("actionIcon"))
-        assertFalse(button.has("progressInfo"))
+        val buttons = card.getJSONArray("textButton")
+        assertEquals(2, buttons.length())
+        val finishButton = buttons.getJSONObject(0)
+        assertEquals(finishKey, finishButton.getString("action"))
+        assertEquals(context.str(R.string.statusCompleted), finishButton.getString("actionTitle"))
+        assertEquals(2, finishButton.getInt("type"))
+        assertTrue(finishButton.getBoolean("clickWithCollapse"))
+        assertFalse(finishButton.has("actionIcon"))
+        val openButton = buttons.getJSONObject(1)
+        assertEquals(openKey, openButton.getString("action"))
+        assertEquals(2, openButton.getInt("type"))
+        assertTrue(openButton.getBoolean("clickWithCollapse"))
+        assertFalse(openButton.has("progressInfo"))
     }
 
     fun testDownloadingIslandUsesNeutralTextAndSpeedWithoutArrow() {
