@@ -406,7 +406,10 @@ async fn run_scenario(
         let paused_task = engine.db.load_task_by_id(&task_id).await.unwrap().unwrap();
         let paused_bytes = paused_task.downloaded_bytes;
         if verify_cumulative_bytes {
-            assert!(paused_bytes > 0, "[{name}] pause must retain a nonzero downloaded-byte checkpoint");
+            assert!(
+                paused_bytes > 0,
+                "[{name}] pause must retain a nonzero downloaded-byte checkpoint"
+            );
         }
         let segs = engine.db.load_segments(&task_id).await.unwrap();
         eprintln!(
@@ -457,9 +460,16 @@ async fn run_scenario(
             task = engine.db.load_task_by_id(&task_id).await.unwrap().unwrap();
         }
         assert_eq!(task.status, 3, "[{name}] resumed transfer should complete");
-        assert_eq!(task.downloaded_bytes, size as i64, "[{name}] completed byte count");
+        assert_eq!(
+            task.downloaded_bytes, size as i64,
+            "[{name}] completed byte count"
+        );
         let actual = tokio::fs::read(work_dir.join("file.bin")).await.unwrap();
-        assert_eq!(actual.as_slice(), body.as_slice(), "[{name}] final artifact must match the HTTP body");
+        assert_eq!(
+            actual.as_slice(),
+            body.as_slice(),
+            "[{name}] final artifact must match the HTTP body"
+        );
     } else {
         engine.manager.pause_task(&task_id).await;
         tokio::time::sleep(Duration::from_millis(500)).await;
