@@ -50,9 +50,5 @@ internal fun islandActionStyle(index: Int, completed: Boolean, paused: Boolean):
 /** Completion is definitive even for transfers whose byte count was unknown. */
 internal fun islandRightProgress(completed: Boolean, progress: Int?): Int? = if (completed) 100 else progress
 
-/**
- * Preserve the formatter's fractional precision and units. Use SMALL FULL STOP for the collapsed
- * HyperOS speed label's decimal separator while keeping its existing typeface.
- */
-internal fun islandSpeedLabel(bps: Long): String =
-    Format.speedOrZero(bps).toString().replace('.', '\uFE52')
+/** Preserve the formatter's standard decimal point, fractional precision and units. */
+internal fun islandSpeedLabel(bps: Long): String = Format.speedOrZero(bps).toString()

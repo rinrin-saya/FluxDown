@@ -305,6 +305,7 @@
 
 ## Android
 
+- **超级岛速度保留标准小数点，并显式选择非窄字体**：将句点替换为 `U+FE52` 在真机上会显示成数字中线的点，不能作为小数点兼容方案。官方模板把 `textInfo.narrowFont` 定义为布尔开关；速度文字用标准 `.` 且传 `false`，暂停、完成、文件名回退与右侧百分比沿用原设置。落点 `service/DownloadNotificationPolicy.kt::islandSpeedLabel`、`service/XiaomiDownloadNotification.kt::collapsedIslandLeftText`；回归 `DownloadNotificationPolicyTest` 与 `TaskProgressNotificationTest`，实际基线位置仍须 HyperOS 真机复验。官方依据：https://dev.mi.com/xiaomihyperos/documentation/detail?pId=2131 （链接模板库的图文组件1字段表）、https://dev.mi.com/xiaomihyperos/documentation/detail?pId=2143。
 - **HLS 分片进度不是字节进度**：Android 列表、详情、前台通知有点播分片计数时用同一分片比例；字节 ETA 只留在详情「常规」的字节统计中，不与分片百分比同组显示。多任务通知只汇总同口径的进度，混合口径时用不确定态。直播、旧主机或尚未收到分片运行时状态时沿用字节口径 → `DownloadsDerive.kt::itemFor`、`TaskDetailModel.kt`、`TransferSummary.kt`。
 - **`repeatOnLifecycle` 的轮询块正常返回后不会在同一次 `STARTED` 内重启**：BT 监听状态遇到一次 RPC 超时不能退出轮询；保留旧快照，按原间隔重试，仅 `Unsupported` 停止，连接失效或换主机则清掉旧快照 → `mobile/Android/app/src/main/java/com/fluxdown/app/feature/settings/bt/BtPage.kt::BtPage`。
 - **Android 共享日志不能在内外目录间按修改时间选源**：时钟回拨后旧外部卷可盖过当前内部日志；每个组件以 Rust 写入端实际目录为准，文件通知仅用于触发刷新 → `SharedDiagnosticLogs::publishNative`、`FluxCore::android_log_directory`。

@@ -117,7 +117,7 @@ internal object XiaomiDownloadNotification {
                 actions.putParcelable(key, action)
                 references.put(actionReference(key, action.title, islandActionStyle(index, completed, paused)))
             }
-            val island = collapsedIslandContent(completed, title, speedText, progress)
+            val island = collapsedIslandContent(completed, title, speedText, progress, paused)
             val params = JSONObject().put("protocol", 3).put("business", "download").put("updatable", true)
                 .put("notifyId", identity).put("orderId", identity).put("ticker", percent ?: title)
                 .put("tickerPic", PICTURE_KEY).put("tickerPicDark", PICTURE_KEY).put("aodTitle", percent ?: title).put("aodPic", PICTURE_KEY)
@@ -141,14 +141,14 @@ internal object XiaomiDownloadNotification {
 
     /** The big island keeps its right-side ring on completion. The small island returns to the app icon. */
     internal fun collapsedIslandContent(
-        completed: Boolean, title: String, speedText: String?, progress: Int?,
+        completed: Boolean, title: String, speedText: String?, progress: Int?, paused: Boolean = false,
     ): JSONObject {
         val rightProgress = islandRightProgress(completed, progress)
         fun picture() = JSONObject().put("type", 1).put("pic", PICTURE_KEY).put("picDark", PICTURE_KEY)
         val left = JSONObject()
             .put("type", 1)
             .put("picInfo", picture())
-            .put("textInfo", collapsedIslandLeftText(completed, title, speedText))
+            .put("textInfo", collapsedIslandLeftText(completed, title, speedText, paused))
         val big = JSONObject().put("imageTextInfoLeft", left)
         if (rightProgress != null) {
             val ring = JSONObject()
@@ -219,8 +219,13 @@ internal object XiaomiDownloadNotification {
         title to (detailText ?: body)
     }
 
-    internal fun collapsedIslandLeftText(completed: Boolean, title: String, speedText: String?): JSONObject =
-        collapsedIslandText(if (completed) title else speedText ?: title)
+    internal fun collapsedIslandLeftText(
+        completed: Boolean, title: String, speedText: String?, paused: Boolean = false,
+    ): JSONObject = collapsedIslandText(if (completed) title else speedText ?: title).apply {
+        // The documented narrow face supports digits and letters. Decimal speeds use the normal
+        // face and ASCII punctuation; status labels and the right-hand percentage keep their face.
+        if (!completed && !paused && speedText != null) put("narrowFont", false)
+    }
 
     // Explicit null keeps the initial light face on compatible HyperOS builds. Omitting the key
     // defaults to false and can switch to demibold when either side is updated.
