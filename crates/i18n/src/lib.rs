@@ -362,4 +362,79 @@ fn locale_rank(locale: &str) -> u8 {
     if locale == FALLBACK_LOCALE { 0 } else { 1 }
 }
 
-#[cfg(test)]\nmod tests {\n    use std::{collections::BTreeSet, sync::Arc};\n\n    use super::{I18nCatalog, I18nError, embedded, parse_table, resolve_system_locale};\n\n    fn owned(list: &[&str]) -> Vec<String> { list.iter().map(|tag| (*tag).to_owned()).collect() }\n\n    #[test]\n    fn system_locale_defaults_to_simplified_chinese() {\n        let any = |_: &str| true;\n        assert_eq!(resolve_system_locale(owned(&["C", "zh-CN"]), any), "zh-CN");\n        assert_eq!(resolve_system_locale(owned(&["POSIX"]), any), "zh-cn");\n        assert_eq!(resolve_system_locale(Vec::new(), any), "zh-cn");\n    }\n\n    #[test]\n    fn chinese_locale_aliases_resolve_to_zh_cn() -> Result<(), I18nError> {\n        let catalog = I18nCatalog::load_embedded()?;\n        for locale in ["zh", "zh-CN", "zh_CN", "zh-Hans", "zh-Hans-CN", "zh-SG", "zh-TW", "zh-Hant-TW", "zh-HK", "zh-MO"] {\n            assert_eq!(catalog.resolve_locale(locale), "zh-cn", "{locale}");\n        }\n        Ok(())\n    }\n\n    #[test]\n    fn unsupported_locale_falls_back_to_zh_cn() -> Result<(), I18nError> {\n        let catalog = I18nCatalog::load_embedded()?;\n        assert_eq!(catalog.available_locales(), &["zh-cn".to_owned()]);\n        assert_eq!(catalog.resolve_locale("en-US"), "zh-cn");\n        assert_eq!(catalog.resolve_locale("not-a-locale"), "zh-cn");\n        assert!(!catalog.has_translation("en-US"));\n        assert!(catalog.has_translation("zh-Hant-TW"));\n        Ok(())\n    }\n\n    #[test]\n    fn falls_back_per_key_and_interpolates() -> Result<(), I18nError> {\n        let catalog = Arc::new(I18nCatalog::from_sources(&[("zh-CN", r#"{"languageNativeName":"简体中文","hello":"你好，{name}","empty":""}"#)])?);\n        let translator = catalog.translator("zh-Hant-TW");\n        assert_eq!(translator.text_with("hello", &[("name", "FluxDown")]), "你好，FluxDown");\n        assert_eq!(translator.text("empty"), "empty");\n        assert_eq!(translator.text("missing"), "missing");\n        Ok(())\n    }\n\n    #[test]\n    fn every_embedded_locale_parses() {\n        let failures = embedded::EMBEDDED_LOCALES.iter().filter_map(|(locale, source)| parse_table(source).err().map(|error| format!("{locale}: {error:#}"))).collect::<Vec<_>>();\n        assert!(failures.is_empty(), "{failures:#?}");\n    }\n\n    #[test]\n    fn only_queried_locale_is_parsed() -> Result<(), I18nError> {\n        let catalog = Arc::new(I18nCatalog::from_sources(&[("zh-CN", r#"{"languageNativeName":"简体中文","hello":"你好"}"#)])?);\n        let parsed = || catalog.tables.get("zh-cn").is_some_and(|source| source.table.get().is_some());\n        assert!(!parsed());\n        assert_eq!(catalog.translator("zh-CN").text("hello"), "你好");\n        assert!(parsed());\n        Ok(())\n    }\n\n    fn placeholders(value: &str) -> BTreeSet<&str> {\n        let mut found = BTreeSet::new(); let mut rest = value;\n        while let Some(start) = rest.find('{') { let Some(after) = rest.get(start + 1..) else { break }; let Some(end) = after.find('}') else { break }; let name = after.get(..end).unwrap_or_default(); if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.') { found.insert(name); } rest = after; }\n        found\n    }\n\n    #[test]\n    fn translated_locales_keep_baseline_placeholders() -> Result<(), I18nError> {\n        let catalog = I18nCatalog::load_embedded()?;\n        let Some(chinese) = catalog.table("zh-cn") else { panic!("zh-CN must be bundled"); };\n        for (key, value) in chinese { let names = placeholders(value); assert!(!names.iter().any(|name| name.is_empty()), "{key} has an empty placeholder"); }\n        Ok(())\n    }\n}\n
+#[cfg(test)]
+mod tests {
+    use std::{collections::BTreeSet, sync::Arc};
+
+    use super::{I18nCatalog, I18nError, embedded, parse_table, resolve_system_locale};
+
+    fn owned(list: &[&str]) -> Vec<String> { list.iter().map(|tag| (*tag).to_owned()).collect() }
+
+    #[test]
+    fn system_locale_defaults_to_simplified_chinese() {
+        let any = |_: &str| true;
+        assert_eq!(resolve_system_locale(owned(&["C", "zh-CN"]), any), "zh-CN");
+        assert_eq!(resolve_system_locale(owned(&["POSIX"]), any), "zh-cn");
+        assert_eq!(resolve_system_locale(Vec::new(), any), "zh-cn");
+    }
+
+    #[test]
+    fn chinese_locale_aliases_resolve_to_zh_cn() -> Result<(), I18nError> {
+        let catalog = I18nCatalog::load_embedded()?;
+        for locale in ["zh", "zh-CN", "zh_CN", "zh-Hans", "zh-Hans-CN", "zh-SG", "zh-TW", "zh-Hant-TW", "zh-HK", "zh-MO"] {
+            assert_eq!(catalog.resolve_locale(locale), "zh-cn", "{locale}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn unsupported_locale_falls_back_to_zh_cn() -> Result<(), I18nError> {
+        let catalog = I18nCatalog::load_embedded()?;
+        assert_eq!(catalog.available_locales(), &["zh-cn".to_owned()]);
+        assert_eq!(catalog.resolve_locale("en-US"), "zh-cn");
+        assert_eq!(catalog.resolve_locale("not-a-locale"), "zh-cn");
+        assert!(!catalog.has_translation("en-US"));
+        assert!(catalog.has_translation("zh-Hant-TW"));
+        Ok(())
+    }
+
+    #[test]
+    fn falls_back_per_key_and_interpolates() -> Result<(), I18nError> {
+        let catalog = Arc::new(I18nCatalog::from_sources(&[("zh-CN", r#"{"languageNativeName":"简体中文","hello":"你好，{name}","empty":""}"#)])?);
+        let translator = catalog.translator("zh-Hant-TW");
+        assert_eq!(translator.text_with("hello", &[("name", "FluxDown")]), "你好，FluxDown");
+        assert_eq!(translator.text("empty"), "empty");
+        assert_eq!(translator.text("missing"), "missing");
+        Ok(())
+    }
+
+    #[test]
+    fn every_embedded_locale_parses() {
+        let failures = embedded::EMBEDDED_LOCALES.iter().filter_map(|(locale, source)| parse_table(source).err().map(|error| format!("{locale}: {error:#}"))).collect::<Vec<_>>();
+        assert!(failures.is_empty(), "{failures:#?}");
+    }
+
+    #[test]
+    fn only_queried_locale_is_parsed() -> Result<(), I18nError> {
+        let catalog = Arc::new(I18nCatalog::from_sources(&[("zh-CN", r#"{"languageNativeName":"简体中文","hello":"你好"}"#)])?);
+        let parsed = || catalog.tables.get("zh-cn").is_some_and(|source| source.table.get().is_some());
+        assert!(!parsed());
+        assert_eq!(catalog.translator("zh-CN").text("hello"), "你好");
+        assert!(parsed());
+        Ok(())
+    }
+
+    fn placeholders(value: &str) -> BTreeSet<&str> {
+        let mut found = BTreeSet::new(); let mut rest = value;
+        while let Some(start) = rest.find('{') { let Some(after) = rest.get(start + 1..) else { break }; let Some(end) = after.find('}') else { break }; let name = after.get(..end).unwrap_or_default(); if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.') { found.insert(name); } rest = after; }
+        found
+    }
+
+    #[test]
+    fn translated_locales_keep_baseline_placeholders() -> Result<(), I18nError> {
+        let catalog = I18nCatalog::load_embedded()?;
+        let Some(chinese) = catalog.table("zh-cn") else { panic!("zh-CN must be bundled"); };
+        for (key, value) in chinese { let names = placeholders(value); assert!(!names.iter().any(|name| name.is_empty()), "{key} has an empty placeholder"); }
+        Ok(())
+    }
+}
