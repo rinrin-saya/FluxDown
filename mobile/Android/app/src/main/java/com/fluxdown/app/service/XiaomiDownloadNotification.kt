@@ -30,6 +30,18 @@ internal fun islandBehaviorPolicy(completed: Boolean) = IslandBehaviorPolicy(
     reopen = "reopen",
 )
 
+/** All capability reads used to build one notification are captured together. */
+internal data class DownloadNotificationSnapshot(
+    val preferred: NotificationStyleChoice?,
+    val style: DownloadNotificationStyle,
+    val islandAvailable: Boolean,
+    val methodReady: Boolean,
+    val liveActivityAvailable: Boolean,
+) {
+    val usesLiveActivity: Boolean
+        get() = shouldUseLiveActivity(preferred, style, liveActivityAvailable)
+}
+
 internal object XiaomiDownloadNotification {
     private const val TAG = "FluxDownIsland"
     internal const val PICTURE_KEY = "miui.focus.pic_fluxdown"
@@ -41,8 +53,9 @@ internal object XiaomiDownloadNotification {
     internal const val PAUSE_ICON_DARK_KEY = "miui.focus.pic_fluxdown_pause_dark"
     internal const val RESUME_ICON_KEY = "miui.focus.pic_fluxdown_resume"
     private val provider = Uri.parse("content://miui.statusbar.notification.public")
-    private var checkedAt = -30_000L
-    private var focusAllowed = false
+    private val capabilityLock = Any()
+    @Volatile private var checkedAt = -30_000L
+    @Volatile private var focusAllowed = false
     private val hardware by lazy {
         val xiaomi = Build.MANUFACTURER.equals("Xiaomi", true) ||
             listOf("xiaomi", "redmi", "poco").any { Build.BRAND.equals(it, true) }
@@ -53,7 +66,9 @@ internal object XiaomiDownloadNotification {
         } catch (e: Exception) { false }
     }
 
-    fun invalidate() { checkedAt = -30_000L }
+    fun invalidate() {
+        synchronized(capabilityLock) { checkedAt = -30_000L }
+    }
 
     fun supportsIsland(context: Context): Boolean {
         if (!hardware) return false
@@ -62,11 +77,17 @@ internal object XiaomiDownloadNotification {
         if (protocol < 3) return false
         val now = SystemClock.elapsedRealtime()
         if (now - checkedAt >= 30_000L) {
-            checkedAt = now
-            focusAllowed = try {
-                val args = Bundle().apply { putString("package", context.packageName) }
-                context.contentResolver.call(provider, "canShowFocus", null, args)?.getBoolean("canShowFocus", false) == true
-            } catch (e: Exception) { false }
+            synchronized(capabilityLock) {
+                val checked = SystemClock.elapsedRealtime()
+                if (checked - checkedAt >= 30_000L) {
+                    focusAllowed = try {
+                        val args = Bundle().apply { putString("package", context.packageName) }
+                        context.contentResolver.call(provider, "canShowFocus", null, args)
+                            ?.getBoolean("canShowFocus", false) == true
+                    } catch (e: Exception) { false }
+                    checkedAt = checked
+                }
+            }
         }
         return focusAllowed
     }
@@ -79,31 +100,34 @@ internal object XiaomiDownloadNotification {
         else -> false
     }
 
-    fun style(context: Context): DownloadNotificationStyle {
-        val settings = DeviceSettings.of(context)
-        return downloadNotificationStyle(
-            settings.notificationStyleChoice,
-            supportsIsland(context),
-            methodReady(context),
-            supportsLiveActivity(context),
+    /** Resolve all notification capabilities once for one build/delivery path. */
+    fun snapshot(context: Context): DownloadNotificationSnapshot {
+        val preferred = DeviceSettings.of(context).notificationStyleChoice
+        val islandAvailable = supportsIsland(context)
+        val methodReady = methodReady(context)
+        val liveActivityAvailable = supportsLiveActivity(context)
+        val style = downloadNotificationStyle(
+            preferred, islandAvailable, methodReady, liveActivityAvailable,
+        )
+        return DownloadNotificationSnapshot(
+            preferred, style, islandAvailable, methodReady, liveActivityAvailable,
         )
     }
 
+    fun style(context: Context): DownloadNotificationStyle = snapshot(context).style
+
     /** Use native promotion only when the resolved style is Live Activity. */
-    fun usesLiveActivity(context: Context): Boolean {
-        val preferred = DeviceSettings.of(context).notificationStyleChoice
-        val resolved = style(context)
-        val available = supportsLiveActivity(context)
-        return shouldUseLiveActivity(preferred, resolved, available)
-    }
+    fun usesLiveActivity(context: Context): Boolean = snapshot(context).usesLiveActivity
 
     /** Show the active automatic style as selected until an explicit preference is saved. */
-    fun selectedStyleChoice(context: Context): NotificationStyleChoice =
-        DeviceSettings.of(context).notificationStyleChoice ?: when (style(context)) {
+    fun selectedStyleChoice(context: Context): NotificationStyleChoice {
+        val snapshot = snapshot(context)
+        return snapshot.preferred ?: when (snapshot.style) {
             DownloadNotificationStyle.SuperIsland -> NotificationStyleChoice.SuperIsland
             DownloadNotificationStyle.LiveActivity -> NotificationStyleChoice.LiveActivity
             DownloadNotificationStyle.Ordinary -> NotificationStyleChoice.Standard
         }
+    }
 
     fun apply(
         builder: NotificationCompat.Builder,
@@ -114,8 +138,10 @@ internal object XiaomiDownloadNotification {
         speedText: String? = null,
         completedDetailText: String? = null,
         paused: Boolean = false,
+        styleSnapshot: DownloadNotificationSnapshot? = null,
     ) {
-        if (style(context) != DownloadNotificationStyle.SuperIsland) return
+        val resolvedStyle = styleSnapshot?.style ?: snapshot(context).style
+        if (resolvedStyle != DownloadNotificationStyle.SuperIsland) return
         try {
             val notification = builder.build()
             val title = notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
