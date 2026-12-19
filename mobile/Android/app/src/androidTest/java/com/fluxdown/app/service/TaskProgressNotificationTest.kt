@@ -202,7 +202,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         )
         assertEquals(0, action.getInt("type"))
         assertEquals(key, action.getString("action"))
-        assertFalse(action.getBoolean("clickWithCollapse"))
+        assertTrue(action.getBoolean("clickWithCollapse"))
         assertEquals(context.str(R.string.pause), action.getString("actionTitle"))
         assertEquals(XiaomiDownloadNotification.PAUSE_ICON_KEY, action.getString("actionIcon"))
         assertEquals(XiaomiDownloadNotification.PAUSE_ICON_DARK_KEY, action.getString("actionIconDark"))
@@ -222,7 +222,7 @@ class TaskProgressNotificationTest : AndroidTestCase() {
         assertEquals(0, button.getInt("type"))
         assertEquals(key, button.getString("action"))
         assertEquals(title, button.getString("actionTitle"))
-        assertFalse(button.getBoolean("clickWithCollapse"))
+        assertTrue(button.getBoolean("clickWithCollapse"))
         assertFalse(button.has("actionBgColor"))
         val pictures = XiaomiDownloadNotification.islandPictures(context)
         for (field in listOf("actionIcon", "actionIconDark")) {
