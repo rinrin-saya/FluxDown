@@ -13,9 +13,6 @@ function normalizeLocale(locale: string): string {
   return locale.trim().toLowerCase().replaceAll('_', '-')
 }
 
-function localeRank(locale: string): number {
-  return locale === FALLBACK_LOCALE ? 0 : 1
-}
 
 /** 可用 locale：仅 `zh-cn`（与 Rust 一致）。 */
 export const AVAILABLE_LOCALES: readonly string[] = [FALLBACK_LOCALE]
