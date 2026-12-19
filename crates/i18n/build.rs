@@ -53,10 +53,10 @@ fn main() -> io::Result<()> {
         }
     }
 
-    if !locales.iter().any(|(locale, _)| locale == "en") {
+    if !locales.iter().any(|(locale, _)| locale == "zh-cn") {
         return Err(io::Error::new(
             ErrorKind::NotFound,
-            "assets/i18n/en.json is required as the fallback locale",
+            "assets/i18n/zh-CN.json is required as the fallback locale",
         ));
     }
 

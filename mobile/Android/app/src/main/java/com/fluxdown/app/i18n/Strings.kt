@@ -8,7 +8,7 @@ import com.fluxdown.app.R
 import com.fluxdown.core.model.TaskErrorMessage
 
 /**
- * 文案来自仓库根 `assets/i18n/{en,zh}.json`（构建期生成 `R.string.<camelCaseKey>`）。
+ * 文案来自仓库根 `assets/i18n/zh-CN.json`（构建期生成 `R.string.<camelCaseKey>`）。
  * 占位符保持 `{name}` 原样，经 [fill] 运行期替换（与 GPUI / Web 同一份键与占位符）。
  */
 fun String.fill(vararg args: Pair<String, Any?>): String {

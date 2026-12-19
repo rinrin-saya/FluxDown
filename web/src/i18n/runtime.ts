@@ -10,7 +10,7 @@ export const LOCALE_PREF_KEY = 'general.locale'
 export type TFunction = (key: string, params?: Params) => string
 
 /** 非 React 场景（toast、错误映射）用：读取当前语言的模块级翻译函数。 */
-let currentLocale = 'en'
+let currentLocale = 'zh-CN'
 export const t: TFunction = (key, params) => translate(currentLocale, key, params)
 export function setCurrentLocale(locale: string): void {
   currentLocale = locale

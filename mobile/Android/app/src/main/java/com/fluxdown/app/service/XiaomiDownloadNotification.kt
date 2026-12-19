@@ -33,7 +33,7 @@ internal fun islandBehaviorPolicy(completed: Boolean) = IslandBehaviorPolicy(
 internal object XiaomiDownloadNotification {
     private const val TAG = "FluxDownIsland"
     internal const val PICTURE_KEY = "miui.focus.pic_fluxdown"
-    /** Dedicated non-adaptive artwork for the compact island; the expanded card keeps the app icon. */
+    /** The compact and expanded island both use the manifest app icon; HyperOS receives its native rounded artwork unchanged. */
     internal const val SUMMARY_PICTURE_KEY = "miui.focus.pic_fluxdown_summary"
     /** 透明徽标：IM 图文组件会在左侧大图标右下角固定叠加一个小应用图标，用它把小的隐藏掉。 */
     internal const val BADGE_KEY = "miui.focus.pic_fluxdown_badge"
@@ -155,7 +155,7 @@ internal object XiaomiDownloadNotification {
         } catch (e: Exception) { Log.w(TAG, "Cannot build Xiaomi download template; keeping native notification", e) }
     }
 
-    /** The big island keeps its right-side ring on completion and the compact island keeps its dedicated artwork. */
+    /** The big island keeps its right-side ring on completion; every island state uses the app artwork. */
     internal fun collapsedIslandContent(
         completed: Boolean, title: String, speedText: String?, progress: Int?, paused: Boolean = false,
     ): JSONObject {
@@ -193,7 +193,7 @@ internal object XiaomiDownloadNotification {
 
     internal fun islandPictures(context: Context): Bundle = Bundle().apply {
         putParcelable(PICTURE_KEY, Icon.createWithResource(context, R.mipmap.ic_launcher))
-        putParcelable(SUMMARY_PICTURE_KEY, Icon.createWithResource(context, R.drawable.ic_island_download))
+        putParcelable(SUMMARY_PICTURE_KEY, Icon.createWithResource(context, R.mipmap.ic_launcher))
         putParcelable(BADGE_KEY, Icon.createWithResource(context, R.drawable.ic_island_badge_transparent))
         putParcelable(PAUSE_ICON_KEY, Icon.createWithResource(context, R.drawable.ic_island_pause_circle))
         putParcelable(PAUSE_ICON_DARK_KEY, Icon.createWithResource(context, R.drawable.ic_island_pause_circle_dark))
@@ -244,11 +244,12 @@ internal object XiaomiDownloadNotification {
         if (!completed && !paused && speedText != null) put("narrowFont", false)
     }
 
-    // Explicit null keeps the initial light face on compatible HyperOS builds. Omitting the
-    // highlight-color switch lets HyperOS choose the ordinary text color for the current island.
+    // Explicitly disable the highlight layer so the first compact frame uses the ordinary island
+    // text color instead of HyperOS' black default.
     private fun collapsedIslandText(title: String): JSONObject = JSONObject()
         .put("title", title)
         .put("narrowFont", JSONObject.NULL)
+        .put("showHighlightColor", false)
 
     /** Apply the accent fill only to the completed Super Island Open text button. */
     internal fun actionReference(

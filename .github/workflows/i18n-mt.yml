@@ -1,7 +1,7 @@
 name: i18n MT
 
-# qwen-mt 自动翻译（scripts/i18n-mt）：en 原文 / 术语表变化后补齐非基线语言并直接推回 main。
-# - assets/i18n 非基线语言（GPUI / Web / Android / iOS）：来源锁 i18n/source-lock.json
+# qwen-mt 自动翻译（scripts/i18n-mt）：zh-CN 原文 / 术语表变化后同步唯一中文资源并直接推回 main。
+# - assets/i18n 唯一中文资源（GPUI / Web / Android / iOS）：来源锁 i18n/source-lock.json
 # - 浏览器扩展 fluxDown/utils/locales 的 ru / zh-TW：来源锁 i18n/extension-lock.json
 # - 官网界面文案 website-v2/src/i18n/messages → src/i18n/locales/<lang>.json（来源锁 i18n/website-lock.json），
 #   再由 website-v2/scripts/i18n-messages.ts 生成 src/i18n/locales/<lang>/<ns>.ts
@@ -12,8 +12,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "assets/i18n/en.json"
-      - "assets/i18n/zh.json"
+      - "assets/i18n/zh-CN.json"
       - "fluxDown/utils/locales/en.ts"
       - "fluxDown/utils/locales/zh-CN.ts"
       - "website-v2/src/content/docs/en/**"

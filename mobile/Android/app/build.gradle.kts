@@ -6,32 +6,26 @@ plugins {
 }
 
 /**
- * 文案单一事实源 = 仓库根 `assets/i18n/<语言>.json`（App / GPUI / Web 共用，AGENTS.md §5）。
- * 构建期为目录下每个语言文件生成资源：en → 默认 `values`；繁中（zh-TW / zh-HK / zh-MO / zh-Hant*）→ `b+zh+Hant`
- * （Hant script 覆盖 TW / HK / MO，不按地域复制翻译）；其余按 BCP 47 生成（tr → `values-tr`，pt-BR → `values-b+pt+BR`）。
- * 新增语言只需新增 JSON，`localeFilters` 同样自动跟随。非默认语言的空值不写出，由 Android 资源回退到英文。
- * 占位符 `{name}` 原样保留，由 `:app` 的 `fill()` 运行期替换。禁止在 res/ 里手写同名文案。
+ * 仅保留简体中文 `zh-CN.json`，生成默认 `values` 资源并只向系统应用语言设置暴露 `zh-CN`。
+ * 文案键与占位符由仓库根 `assets/i18n/zh-CN.json` 提供；空值不写出。
  */
 /** assets/i18n 语言代码（JSON 文件名）↔ Android 资源限定符，资源生成与 localeFilters 共用。 */
 object I18nLocales {
-    /** 英文为默认资源返回 null。 */
+    private const val ONLY_LOCALE = "zh-CN"
+
+    /** 简体中文是默认资源，所有 Android 配置只暴露 zh-CN。 */
     fun qualifier(code: String): String? {
-        val parts = code.split('-', '_')
-        val lang = parts[0].lowercase()
-        val rest = parts.drop(1)
-        return when {
-            lang == "en" && rest.isEmpty() -> null
-            lang == "zh" && rest.firstOrNull()?.lowercase() in setOf("tw", "hk", "mo", "hant") -> "b+zh+Hant"
-            rest.isEmpty() -> lang
-            else -> (listOf("b", lang) + rest).joinToString("+")
-        }
+        require(code.equals(ONLY_LOCALE, ignoreCase = true)) { "unsupported locale: $code" }
+        return null
     }
 
-    /** `localeFilters` / localeConfig 用的语言标识。 */
-    fun localeFilter(code: String): String = qualifier(code) ?: "en"
+    fun localeFilter(code: String): String {
+        require(code.equals(ONLY_LOCALE, ignoreCase = true)) { "unsupported locale: $code" }
+        return ONLY_LOCALE
+    }
 
     fun locales(dir: File): List<String> =
-        dir.listFiles { f -> f.isFile && f.name.endsWith(".json") }.orEmpty().map { it.nameWithoutExtension }.sorted()
+        if (dir.resolve("$ONLY_LOCALE.json").isFile) listOf(ONLY_LOCALE) else emptyList()
 }
 
 abstract class GenerateI18nResources : DefaultTask() {
@@ -147,7 +141,7 @@ val releaseSigning: Map<String, String>? = run {
     }
 }
 
-// 系统“应用语言”列表随 assets/i18n/*.json 自动生成（与 GenerateI18nResources 同一映射）。
+// 系统“应用语言”列表仅包含 zh-CN。
 val i18nLocaleFilters = I18nLocales.locales(rootProject.file("../../assets/i18n")).map(I18nLocales::localeFilter)
 
 android {
@@ -214,7 +208,7 @@ android {
         aidl = true
     }
     androidResources {
-        // 生成 localeConfig 供系统“应用语言”设置列出，语言列表随 assets/i18n/*.json 自动生成。
+        // 生成 localeConfig 供系统“应用语言”设置列出，仅包含 zh-CN。
         localeFilters += i18nLocaleFilters
         generateLocaleConfig = true
     }

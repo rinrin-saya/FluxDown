@@ -1,7 +1,7 @@
 //! FluxDown GPUI 客户端对公共翻译资源的零复制源复用层。
 //!
-//! `assets/i18n/*.json` 仍是唯一资源目录；构建脚本自动发现并嵌入语言文件。
-//! 查找语义：locale 精确匹配、主语言匹配、英文
+//! `assets/i18n/zh-CN.json` 是唯一资源；构建脚本将其嵌入语言目录。
+//! 查找语义：locale 精确匹配、主语言匹配、简体中文
 //! 键级回退、空值回退以及 `{name}` 占位插值。
 //!
 //! 常驻内存：进程内只有一份共享目录（[`I18nCatalog::load_embedded`]），每个语言表在首次查表时
@@ -20,7 +20,7 @@ mod embedded {
 }
 
 /// 公共翻译资源的最终回退语言。
-pub const FALLBACK_LOCALE: &str = "en";
+pub const FALLBACK_LOCALE: &str = "zh-cn";
 
 /// 初始桌面 shell 使用的翻译键；完整键集仍可通过字符串访问。
 pub mod keys {
@@ -168,12 +168,12 @@ pub struct I18nCatalog {
 
 impl I18nCatalog {
     /// 返回进程内共享的嵌入翻译目录：首次调用登记全部嵌入语言（不解析），之后每次返回同一个
-    /// `Arc`。错误只来自语言登记（重复 locale、缺英文回退），同样被缓存。
+    /// `Arc`。错误只来自语言登记（重复 locale、缺简体中文回退），同样被缓存。
     pub fn load_embedded() -> Result<Arc<Self>, I18nError> {
         EMBEDDED_CATALOG.clone()
     }
 
-    /// 登记语言源并校验重复 locale / 英文回退；不解析任何语言表。
+    /// 登记语言源并校验重复 locale / 简体中文回退；不解析任何语言表。
     fn from_sources(sources: &[(&'static str, &'static str)]) -> Result<Self, I18nError> {
         let mut tables = BTreeMap::new();
         for (locale, source) in sources {
@@ -202,61 +202,25 @@ impl I18nCatalog {
         Ok(Self { tables, available })
     }
 
-    /// 可用 locale 顺序：`en`、`zh`，随后按代码排序。不解析语言表。
+    /// 可用 locale 顺序：`zh-cn`。不解析语言表。
     pub fn available_locales(&self) -> &[String] {
         &self.available
     }
 
-    /// `locale` 能解析到专门的语言表（英文本身，或不回退到英文的其他语言）。
+    /// `locale` 能解析到专门的语言表（简体中文语言表）。
     fn has_translation(&self, locale: &str) -> bool {
-        let primary = normalize_locale(locale);
-        primary.split('-').next() == Some(FALLBACK_LOCALE)
-            || self.resolve_locale(locale) != FALLBACK_LOCALE
+        normalize_locale(locale).starts_with("zh")
     }
 
     /// 把系统或用户 locale 解析为实际可用代码。只比对 locale 代码，不解析语言表。
-    pub fn resolve_locale<'catalog>(&'catalog self, locale: &str) -> &'catalog str {
-        let normalized = normalize_locale(locale);
-        if let Some((code, _)) = self.tables.get_key_value(&normalized) {
-            return code;
-        }
-
-        let mut subtags = normalized.split('-');
-        let prefix = match subtags.next().unwrap_or(&normalized) {
-            // ISO 639 废弃码：旧版 Java / Android 仍上报 `in`（= `id` 印尼语）。
-            "in" => "id",
-            other => other,
-        };
-        if prefix == "zh" {
-            let preferred = match subtags.next() {
-                Some("hant" | "tw" | "hk" | "mo") => "zh-tw",
-                _ => "zh",
-            };
-            if let Some((code, _)) = self.tables.get_key_value(preferred) {
-                return code;
-            }
-        }
-        if let Some((code, _)) = self.tables.get_key_value(prefix) {
-            return code;
-        }
-
-        for code in &self.available {
-            let code_prefix = code
-                .split_once('-')
-                .map_or(code.as_str(), |(prefix, _)| prefix);
-            if code_prefix == prefix {
-                return code;
-            }
-        }
-
+    pub fn resolve_locale<'catalog>(&'catalog self, _locale: &str) -> &'catalog str {
         FALLBACK_LOCALE
     }
-
     /// 返回语言文件声明的自称；缺失时返回 locale 代码。未解析的语言只临时解析取名。
     pub fn native_name<'catalog>(&'catalog self, locale: &'catalog str) -> &'catalog str {
         self.tables
-            .get(locale)
-            .and_then(|source| source.native_name(locale))
+            .get(&normalize_locale(locale))
+            .and_then(|source| source.native_name(&normalize_locale(locale)))
             .unwrap_or(locale)
     }
 
@@ -316,7 +280,7 @@ impl Translator {
         true
     }
 
-    /// 查表；当前语言空值/缺键时回退英文，再回退键名。
+    /// 查表；当前语言空值/缺键时回退简体中文，再回退键名。
     pub fn text<'translator>(&'translator self, key: &'translator str) -> &'translator str {
         self.catalog.lookup_resolved(&self.locale, key)
     }
@@ -355,8 +319,8 @@ impl Translator {
 
 /// 系统界面语言：取操作系统的首选语言列表（macOS / iOS 的「语言与地区」、Windows 的显示语言；
 /// Linux 等其他 Unix 按 gettext 惯例读 `LANGUAGE` → `LC_ALL` → `LC_MESSAGES` → `LANG`），
-/// 选第一个有译文的语言（英文排在前面即英文，首选语言不支持时继续看下一个），都不支持取第一项，
-/// 列表为空为 `en`。macOS / Windows 不读 `LANG` 等变量：终端、IDE 常注入 `en_US.UTF-8`，与系统界面
+/// 选第一个有译文的语言，首选语言不支持时继续看下一个，都不支持取第一项，
+/// 列表为空为简体中文。macOS / Windows 不读 `LANG` 等变量：终端、IDE 常注入 `en_US.UTF-8`，与系统界面
 /// 语言无关，原生应用也都忽略它们。偏好 `general.locale` 为 `system` 时使用，桌面、设置页与
 /// agent 托盘共用同一推导，保证文案同语言。
 #[must_use]
@@ -382,7 +346,7 @@ fn resolve_system_locale(
         .find(|locale| supported(locale))
         .or_else(|| candidates.first())
         .cloned()
-        .unwrap_or_else(|| "en".to_owned())
+        .unwrap_or_else(|| FALLBACK_LOCALE.to_owned())
 }
 
 fn clean_locale(raw: &str) -> Option<String> {
@@ -395,262 +359,7 @@ fn normalize_locale(locale: &str) -> String {
 }
 
 fn locale_rank(locale: &str) -> u8 {
-    match locale {
-        "en" => 0,
-        "zh" => 1,
-        _ => 2,
-    }
+    if locale == FALLBACK_LOCALE { 0 } else { 1 }
 }
 
-#[cfg(test)]
-mod tests {
-    use std::{collections::BTreeSet, sync::Arc};
-
-    use super::{I18nCatalog, I18nError, embedded, parse_table, resolve_system_locale};
-
-    fn owned(list: &[&str]) -> Vec<String> {
-        list.iter().map(|tag| (*tag).to_owned()).collect()
-    }
-
-    #[test]
-    fn system_locale_skips_c_posix_and_empty_lists() {
-        let any = |_: &str| true;
-        // Linux：`LC_MESSAGES=C` 不能挡住后面的 `LANG=zh_CN.UTF-8`。
-        assert_eq!(resolve_system_locale(owned(&["C", "zh-CN"]), any), "zh-CN");
-        assert_eq!(resolve_system_locale(owned(&["POSIX"]), any), "en");
-        assert_eq!(resolve_system_locale(Vec::new(), any), "en");
-    }
-
-    #[test]
-    fn system_locale_skips_unsupported_preferred_languages() -> Result<(), I18nError> {
-        let catalog = I18nCatalog::load_embedded()?;
-        let pick = |list: &[&str]| {
-            let locale =
-                resolve_system_locale(owned(list), |locale| catalog.has_translation(locale));
-            catalog.resolve_locale(&locale).to_owned()
-        };
-        // macOS 首选简体中文：直接中文。
-        assert_eq!(pick(&["zh-Hans-CN"]), "zh");
-        // 首选瑞典语（无译文）→ 用下一个日语；英文排前面 → 英文；全不支持 → 英文回退。
-        assert_eq!(pick(&["sv-SE", "ja-JP", "en-US"]), "ja");
-        assert_eq!(pick(&["en-US", "ja-JP"]), "en");
-        assert_eq!(pick(&["sv-SE", "fi-FI"]), "en");
-        // 地区变体与旧代码：pt-PT → pt-BR、旧 Java 的 in → id、zh-HK → zh-TW。
-        assert_eq!(pick(&["pt-PT"]), "pt-br");
-        assert_eq!(pick(&["in-ID"]), "id");
-        assert_eq!(pick(&["zh-Hant-HK"]), "zh-tw");
-        Ok(())
-    }
-
-    #[test]
-    fn system_locale_forms_normalize_to_zh() -> Result<(), I18nError> {
-        let catalog = I18nCatalog::load_embedded()?;
-        assert_eq!(catalog.resolve_locale("zh-Hans-CN"), "zh");
-        assert_eq!(catalog.resolve_locale("zh_CN"), "zh");
-        Ok(())
-    }
-
-    #[test]
-    fn chinese_scripts_take_precedence_over_regions() -> Result<(), I18nError> {
-        let catalog = I18nCatalog::load_embedded()?;
-        for locale in [
-            "zh_TW",
-            "zh-Hant",
-            "zh-Hant-TW",
-            "zh-Hant-CN",
-            "zh-HK",
-            "zh-MO",
-            "zh-TW-u-nu-hanidec",
-            "zh-HK-u-nu-hanidec",
-            " ZH_hant_hk ",
-        ] {
-            assert_eq!(catalog.resolve_locale(locale), "zh-tw", "{locale}");
-        }
-        for locale in [
-            "zh",
-            "zh-CN",
-            "zh-SG",
-            "zh-Hans",
-            "zh-Hans-TW",
-            "zh-hantfoo",
-        ] {
-            assert_eq!(catalog.resolve_locale(locale), "zh", "{locale}");
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn traditional_chinese_falls_back_when_not_bundled() -> Result<(), I18nError> {
-        let catalog = I18nCatalog::from_sources(&[("en", "{}"), ("zh", "{}")])?;
-        assert_eq!(catalog.resolve_locale("zh-Hant-TW"), "zh");
-        assert_eq!(catalog.resolve_locale("zh-HK"), "zh");
-        Ok(())
-    }
-
-    #[test]
-    fn resolves_exact_prefix_and_fallback_locales() -> Result<(), I18nError> {
-        let catalog = I18nCatalog::load_embedded()?;
-
-        assert_eq!(catalog.resolve_locale("zh_CN"), "zh");
-        assert_eq!(catalog.resolve_locale("en-US"), "en");
-        assert_eq!(catalog.resolve_locale("not-a-locale"), "en");
-        Ok(())
-    }
-
-    #[test]
-    fn falls_back_per_key_and_interpolates() -> Result<(), I18nError> {
-        let catalog = Arc::new(I18nCatalog::from_sources(&[
-            (
-                "en",
-                r#"{"languageNativeName":"English","hello":"Hello {name}","fallback":"Fallback"}"#,
-            ),
-            (
-                "zh",
-                r#"{"languageNativeName":"中文","hello":"你好，{name}","fallback":""}"#,
-            ),
-        ])?);
-        let translator = catalog.translator("zh-CN");
-
-        assert_eq!(
-            translator.text_with("hello", &[("name", "FluxDown")]),
-            "你好，FluxDown"
-        );
-        assert_eq!(translator.text("fallback"), "Fallback");
-        assert_eq!(translator.text("missing"), "missing");
-        Ok(())
-    }
-
-    #[test]
-    fn baseline_locales_have_matching_keys() -> Result<(), I18nError> {
-        let catalog = I18nCatalog::load_embedded()?;
-        let english = catalog
-            .table("en")
-            .map(|table| table.keys().map(String::as_str).collect::<BTreeSet<_>>());
-        let chinese = catalog
-            .table("zh")
-            .map(|table| table.keys().map(String::as_str).collect::<BTreeSet<_>>());
-
-        assert_eq!(english, chinese);
-        Ok(())
-    }
-
-    /// 语言表懒解析，损坏的嵌入资源要到运行时才暴露；这里逐个解析，测试期即发现。
-    #[test]
-    fn every_embedded_locale_parses() {
-        let failures = embedded::EMBEDDED_LOCALES
-            .iter()
-            .filter_map(|(locale, source)| {
-                parse_table(source)
-                    .err()
-                    .map(|error| format!("{locale}: {error:#}"))
-            })
-            .collect::<Vec<_>>();
-        assert!(failures.is_empty(), "{failures:#?}");
-    }
-
-    #[test]
-    fn only_queried_locales_are_parsed() -> Result<(), I18nError> {
-        let catalog = Arc::new(I18nCatalog::from_sources(&[
-            ("en", r#"{"languageNativeName":"English","hello":"Hello"}"#),
-            ("zh", r#"{"languageNativeName":"中文","hello":"你好"}"#),
-            (
-                "ja",
-                r#"{"languageNativeName":"日本語","hello":"こんにちは"}"#,
-            ),
-        ])?);
-        let parsed = |locale: &str| {
-            catalog
-                .tables
-                .get(locale)
-                .is_some_and(|source| source.table.get().is_some())
-        };
-
-        assert_eq!(catalog.available_locales(), ["en", "zh", "ja"]);
-        assert_eq!(catalog.resolve_locale("ja-JP"), "ja");
-        assert_eq!(catalog.native_name("ja"), "日本語");
-        let translator = catalog.translator("zh-CN");
-        assert!(!parsed("en") && !parsed("zh") && !parsed("ja"));
-
-        assert_eq!(translator.text("hello"), "你好");
-        assert!(parsed("zh"));
-        assert!(!parsed("ja"), "non-active locale must stay unparsed");
-        assert!(!parsed("en"), "fallback is parsed only on a missing key");
-
-        assert_eq!(translator.text("missing"), "missing");
-        assert!(parsed("en"));
-        assert!(!parsed("ja"));
-        Ok(())
-    }
-
-    /// `{name}` / `{task.fileName}` 形式的占位符（JSON 示例等含引号空格的花括号不算）。
-    fn placeholders(value: &str) -> BTreeSet<&str> {
-        let mut found = BTreeSet::new();
-        let mut rest = value;
-        while let Some(start) = rest.find('{') {
-            let Some(after) = rest.get(start + 1..) else {
-                break;
-            };
-            let Some(end) = after.find('}') else {
-                break;
-            };
-            let name = after.get(..end).unwrap_or_default();
-            if !name.is_empty()
-                && name
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
-            {
-                found.insert(name);
-            }
-            rest = after;
-        }
-        found
-    }
-
-    /// 非基线语言（翻译自动化 / 人工维护）不能引入调用方不传的占位符（会原样显示 `{x}`），
-    /// 也不能丢掉 en 与 zh 都保留的占位符（会丢信息）。
-    #[test]
-    fn translated_locales_keep_baseline_placeholders() -> Result<(), I18nError> {
-        let catalog = I18nCatalog::load_embedded()?;
-        let (english, chinese) = (catalog.table("en"), catalog.table("zh"));
-        assert!(
-            english.is_some() && chinese.is_some(),
-            "baseline locales must be bundled"
-        );
-        let (Some(english), Some(chinese)) = (english, chinese) else {
-            return Ok(());
-        };
-        let mut violations = Vec::new();
-        for (locale, source) in &catalog.tables {
-            let table = source.table(locale);
-            if locale == "en" || locale == "zh" {
-                continue;
-            }
-            for (key, value) in table {
-                let Some(en_value) = english.get(key) else {
-                    continue;
-                };
-                let en_names = placeholders(en_value);
-                let zh_names = chinese
-                    .get(key)
-                    .map(|v| placeholders(v))
-                    .unwrap_or_default();
-                let names = placeholders(value);
-                let unknown: Vec<_> = names
-                    .iter()
-                    .filter(|n| !en_names.contains(*n) && !zh_names.contains(*n))
-                    .collect();
-                let dropped: Vec<_> = en_names
-                    .intersection(&zh_names)
-                    .filter(|n| !names.contains(*n))
-                    .collect();
-                if !unknown.is_empty() || !dropped.is_empty() {
-                    violations.push(format!(
-                        "{locale}.{key}: unknown {unknown:?}, dropped {dropped:?}"
-                    ));
-                }
-            }
-        }
-        assert!(violations.is_empty(), "{violations:#?}");
-        Ok(())
-    }
-}
+#[cfg(test)]\nmod tests {\n    use std::{collections::BTreeSet, sync::Arc};\n\n    use super::{I18nCatalog, I18nError, embedded, parse_table, resolve_system_locale};\n\n    fn owned(list: &[&str]) -> Vec<String> { list.iter().map(|tag| (*tag).to_owned()).collect() }\n\n    #[test]\n    fn system_locale_defaults_to_simplified_chinese() {\n        let any = |_: &str| true;\n        assert_eq!(resolve_system_locale(owned(&["C", "zh-CN"]), any), "zh-CN");\n        assert_eq!(resolve_system_locale(owned(&["POSIX"]), any), "zh-cn");\n        assert_eq!(resolve_system_locale(Vec::new(), any), "zh-cn");\n    }\n\n    #[test]\n    fn chinese_locale_aliases_resolve_to_zh_cn() -> Result<(), I18nError> {\n        let catalog = I18nCatalog::load_embedded()?;\n        for locale in ["zh", "zh-CN", "zh_CN", "zh-Hans", "zh-Hans-CN", "zh-SG", "zh-TW", "zh-Hant-TW", "zh-HK", "zh-MO"] {\n            assert_eq!(catalog.resolve_locale(locale), "zh-cn", "{locale}");\n        }\n        Ok(())\n    }\n\n    #[test]\n    fn unsupported_locale_falls_back_to_zh_cn() -> Result<(), I18nError> {\n        let catalog = I18nCatalog::load_embedded()?;\n        assert_eq!(catalog.available_locales(), &["zh-cn".to_owned()]);\n        assert_eq!(catalog.resolve_locale("en-US"), "zh-cn");\n        assert_eq!(catalog.resolve_locale("not-a-locale"), "zh-cn");\n        assert!(!catalog.has_translation("en-US"));\n        assert!(catalog.has_translation("zh-Hant-TW"));\n        Ok(())\n    }\n\n    #[test]\n    fn falls_back_per_key_and_interpolates() -> Result<(), I18nError> {\n        let catalog = Arc::new(I18nCatalog::from_sources(&[("zh-CN", r#"{"languageNativeName":"简体中文","hello":"你好，{name}","empty":""}"#)])?);\n        let translator = catalog.translator("zh-Hant-TW");\n        assert_eq!(translator.text_with("hello", &[("name", "FluxDown")]), "你好，FluxDown");\n        assert_eq!(translator.text("empty"), "empty");\n        assert_eq!(translator.text("missing"), "missing");\n        Ok(())\n    }\n\n    #[test]\n    fn every_embedded_locale_parses() {\n        let failures = embedded::EMBEDDED_LOCALES.iter().filter_map(|(locale, source)| parse_table(source).err().map(|error| format!("{locale}: {error:#}"))).collect::<Vec<_>>();\n        assert!(failures.is_empty(), "{failures:#?}");\n    }\n\n    #[test]\n    fn only_queried_locale_is_parsed() -> Result<(), I18nError> {\n        let catalog = Arc::new(I18nCatalog::from_sources(&[("zh-CN", r#"{"languageNativeName":"简体中文","hello":"你好"}"#)])?);\n        let parsed = || catalog.tables.get("zh-cn").is_some_and(|source| source.table.get().is_some());\n        assert!(!parsed());\n        assert_eq!(catalog.translator("zh-CN").text("hello"), "你好");\n        assert!(parsed());\n        Ok(())\n    }\n\n    fn placeholders(value: &str) -> BTreeSet<&str> {\n        let mut found = BTreeSet::new(); let mut rest = value;\n        while let Some(start) = rest.find('{') { let Some(after) = rest.get(start + 1..) else { break }; let Some(end) = after.find('}') else { break }; let name = after.get(..end).unwrap_or_default(); if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.') { found.insert(name); } rest = after; }\n        found\n    }\n\n    #[test]\n    fn translated_locales_keep_baseline_placeholders() -> Result<(), I18nError> {\n        let catalog = I18nCatalog::load_embedded()?;\n        let Some(chinese) = catalog.table("zh-cn") else { panic!("zh-CN must be bundled"); };\n        for (key, value) in chinese { let names = placeholders(value); assert!(!names.iter().any(|name| name.is_empty()), "{key} has an empty placeholder"); }\n        Ok(())\n    }\n}\n

@@ -1,4 +1,4 @@
-// 语言表虚拟模块 `virtual:i18n-tables` 的源码生成：assets/i18n 下每个 *.json 即一种语言，
+// 语言表虚拟模块 `virtual:i18n-tables` 的源码生成：唯一资源为 assets/i18n/zh-CN.json。
 // 代码 = 文件名小写（与 GPUI `crates/i18n/build.rs` 一致）。Vite（vite.config.ts）与 bun test（bun-preload.ts）共用。
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'

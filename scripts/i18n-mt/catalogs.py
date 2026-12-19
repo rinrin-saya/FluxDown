@@ -185,12 +185,12 @@ def app_surface() -> Surface:
         ordered = {key: values[key] for key in order}
         (APP_DIR / f"{locale}.json").write_text(json.dumps(ordered, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-    locales = sorted(p.stem for p in APP_DIR.glob("*.json") if p.stem not in ("en", "zh"))
+    locales: List[str] = []
     return Surface(
         name="app",
-        lock=SourceLock(APP_LOCK, "assets/i18n/en.json"),
-        source=read("en"),
-        zh_source=read("zh"),
+        lock=SourceLock(APP_LOCK, "assets/i18n/zh-CN.json"),
+        source=read("zh-CN"),
+        zh_source=read("zh-CN"),
         locales=locales,
         read=read,
         write=write,
@@ -239,7 +239,7 @@ def website_surface() -> Surface:
         path = APP_DIR / f"{locale}.json"
         if not path.is_file():
             return []
-        english = _read_json(APP_DIR / "en.json")
+        english = _read_json(APP_DIR / "zh-CN.json")
         return [(english[key], value) for key, value in _read_json(path).items() if english.get(key, value) != value]
 
     return Surface(
