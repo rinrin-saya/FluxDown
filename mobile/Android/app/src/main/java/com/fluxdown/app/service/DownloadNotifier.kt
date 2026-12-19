@@ -334,10 +334,12 @@ object DownloadNotifier {
         val notification = when (event.kind) {
             NotificationEvent.Kind.Completed -> {
                 // 普通通知由应用内提示替代；已有超级岛仍需切换到完成态。
-                if (foreground && XiaomiDownloadNotification.style(context) != DownloadNotificationStyle.SuperIsland) return
+                val styleSnapshot = XiaomiDownloadNotification.snapshot(context)
+                if (foreground && styleSnapshot.style != DownloadNotificationStyle.SuperIsland) return
                 buildCompletedNotification(
                     context, context.str(R.string.downloadCompleted), event.fileName, hostId,
                     event.taskId, state.task(event.taskId), code, withActions,
+                    styleSnapshot = styleSnapshot,
                 )
             }
             NotificationEvent.Kind.Failed -> {
@@ -440,6 +442,7 @@ object DownloadNotifier {
         code: Int,
         withActions: Boolean,
         notificationTag: String = "done.$hostId.$taskId",
+        styleSnapshot: DownloadNotificationSnapshot = XiaomiDownloadNotification.snapshot(context),
     ): android.app.Notification {
         // Include the posted tag in PendingIntent identity, including distinct completion batches.
         val identity = Uri.Builder().scheme("fluxdown").authority("completed-notification").appendPath(notificationTag).build()
@@ -460,11 +463,11 @@ object DownloadNotifier {
             .setContentIntent(NotificationIntents.pending(context, hostId, taskId, code, identity, completedTag = postedTag, completedId = postedId))
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-        if (XiaomiDownloadNotification.usesLiveActivity(context)) {
+        if (styleSnapshot.usesLiveActivity) {
             builder.setProgress(PROGRESS_MAX, PROGRESS_MAX, false).setSubText("100%")
             applyDownloadProgressStyle(builder, fraction = 1f, ongoing = true)
         }
-        val style = XiaomiDownloadNotification.style(context)
+        val style = styleSnapshot.style
         if (style == DownloadNotificationStyle.SuperIsland) {
             builder.addAction(0, context.str(R.string.mobileViewDone),
                 CompletedNotificationActivity.dismissPending(context, code, identity, postedTag, postedId))
@@ -478,6 +481,7 @@ object DownloadNotifier {
         XiaomiDownloadNotification.apply(
             builder, context, 1f, postedTag,
             completedDetailText = task?.let { focusCompletedDetails(context, it.downloadedBytes, it.totalBytes) },
+            styleSnapshot = styleSnapshot,
         )
         return builder.build()
     }
