@@ -330,7 +330,6 @@ fn resolve_system_locale(_preferred: impl IntoIterator<Item = String>) -> String
     FALLBACK_LOCALE.to_owned()
 }
 
-
 fn normalize_locale(locale: &str) -> String {
     locale.trim().to_ascii_lowercase().replace('_', "-")
 }
