@@ -302,7 +302,11 @@ class DownloadService : Service() {
         if (activity.busy) holdWakeLock()
     }
 
-    private fun removeTaskNotificationsExcept(transfers: List<Transfer>) {
+    private fun removeTaskNotificationsExcept(
+        transfers: List<Transfer>,
+        styleSnapshot: DownloadNotificationSnapshot? = null,
+    ) {
+        val resolvedSnapshot = styleSnapshot ?: XiaomiDownloadNotification.snapshot(this)
         val posted = shownTasks.iterator()
         while (posted.hasNext()) {
             val (taskId, notice) = posted.next()
@@ -310,9 +314,9 @@ class DownloadService : Service() {
             val state = (application as FluxApplication).container.localState.value
             val completing = Build.VERSION.SDK_INT >= 36 && state.task(taskId)?.status == TaskStatus.Completed &&
                 state.preferences.bool("download.notify_on_complete", true) &&
-                (!DownloadNotifier.foreground || XiaomiDownloadNotification.style(this) == DownloadNotificationStyle.SuperIsland)
+                (!DownloadNotifier.foreground || resolvedSnapshot.style == DownloadNotificationStyle.SuperIsland)
             val retainIsland = notice.island && retainTaskProgressIsland(
-                state.task(taskId)?.status, XiaomiDownloadNotification.style(this) == DownloadNotificationStyle.SuperIsland,
+                state.task(taskId)?.status, resolvedSnapshot.style == DownloadNotificationStyle.SuperIsland,
             )
             if (!retainIsland && !completing && !hasCompletedTaskNotification(taskId)) notificationManager.cancel(taskId, TASK_PROGRESS_ID)
             // Keep actions valid until the active transfer updates this same tag/id.
@@ -336,7 +340,8 @@ class DownloadService : Service() {
     // App and channel authorization are checked before each queued delivery.
     @android.annotation.SuppressLint("MissingPermission")
     private suspend fun showTaskNotifications(container: AppContainer, activity: LocalActivity, transfers: List<Transfer>) {
-        removeTaskNotificationsExcept(transfers)
+        val styleSnapshot = XiaomiDownloadNotification.snapshot(this)
+        removeTaskNotificationsExcept(transfers, styleSnapshot)
         val now = SystemClock.elapsedRealtime()
         var activeIds: Set<String>? = null
         for (selected in transfers) {
@@ -370,14 +375,17 @@ class DownloadService : Service() {
             val taskNotice = notice ?: newTaskProgressNotice(taskId).also { shownTasks[taskId] = it }
             val notification = buildTaskProgressNotification(
                 this, transfer, taskNotice.rankAtMs, taskNotice.open, taskNotice.dismiss,
+                styleSnapshot = styleSnapshot,
             )
-            DownloadNotificationDelivery.post(this, notification, stillCurrent = {
+            val delivered = DownloadNotificationDelivery.post(this, notification, stillCurrent = {
                 shownTasks[taskId] === taskNotice && currentTaskTransfer(container, activity, transfer) != null
             }) { notificationManager.notify(taskId, TASK_PROGRESS_ID, it) }
-            lastProgressPostAtMs = SystemClock.elapsedRealtime()
-            taskNotice.island = notification.extras.containsKey("miui.focus.param")
-            taskNotice.transfer = transfer
-            taskNotice.missingAtLastCheck = false
+            if (delivered != null) {
+                lastProgressPostAtMs = SystemClock.elapsedRealtime()
+                taskNotice.island = delivered.extras.containsKey("miui.focus.param")
+                taskNotice.transfer = transfer
+                taskNotice.missingAtLastCheck = false
+            }
         }
     }
 
@@ -459,14 +467,15 @@ internal fun buildTaskProgressNotification(
     rankAtMs: Long,
     open: PendingIntent,
     dismiss: PendingIntent,
+    styleSnapshot: DownloadNotificationSnapshot = XiaomiDownloadNotification.snapshot(context),
 ): android.app.Notification {
     val builder = progressBuilder(context, TASK_PROGRESS_CHANNEL, rankAtMs)
         .apply { applyDownloadNotificationIcon(this, context) }
         .setContentIntent(open)
         .setDeleteIntent(dismiss)
     showTransfer(context, builder, transfer)
-    val notificationStyle = XiaomiDownloadNotification.style(context)
-    if (XiaomiDownloadNotification.usesLiveActivity(context) && transfer.status == TaskStatus.Downloading) {
+    val notificationStyle = styleSnapshot.style
+    if (styleSnapshot.usesLiveActivity && transfer.status == TaskStatus.Downloading) {
         applyDownloadProgressStyle(builder, transfer.fraction, ongoing = true)
     }
     val paused = transfer.status == TaskStatus.Paused
@@ -484,6 +493,7 @@ internal fun buildTaskProgressNotification(
             detailText = pausedDetails ?: focusDownloadDetails(context, transfer),
             speedText = if (paused) context.str(R.string.statusPaused) else islandSpeedLabel(transfer.speedBps),
             paused = paused,
+            styleSnapshot = styleSnapshot,
         )
     }
     if (paused) builder.addExtras(android.os.Bundle().apply {
@@ -650,7 +660,8 @@ internal suspend fun syncPausedIslandNotifications(
 ) {
     if (state.connection != com.fluxdown.core.store.Connection.Live || state.tasksLoading) return
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
-    val island = XiaomiDownloadNotification.style(context) == DownloadNotificationStyle.SuperIsland
+    val styleSnapshot = XiaomiDownloadNotification.snapshot(context)
+    val island = styleSnapshot.style == DownloadNotificationStyle.SuperIsland
     for (entry in manager.activeNotifications) {
         val old = entry.notification
         if (entry.id != TASK_PROGRESS_ID || old.channelId != TASK_PROGRESS_CHANNEL ||
@@ -676,14 +687,16 @@ internal suspend fun syncPausedIslandNotifications(
             ) continue
             val open = old.contentIntent ?: continue
             val dismiss = old.deleteIntent ?: continue
-            val notification = buildTaskProgressNotification(context, transfer, old.`when`, open, dismiss)
+            val notification = buildTaskProgressNotification(
+                context, transfer, old.`when`, open, dismiss, styleSnapshot,
+            )
             DownloadNotificationDelivery.post(context, notification, stillCurrent = {
                 val latest = currentState()
                 val latestTask = latest.task(taskId)
                 latest.connection == com.fluxdown.core.store.Connection.Live && !latest.tasksLoading &&
                     latestTask?.let {
                         retainPausedIsland(
-                            it.status, XiaomiDownloadNotification.style(context) == DownloadNotificationStyle.SuperIsland,
+                            it.status, styleSnapshot.style == DownloadNotificationStyle.SuperIsland,
                         ) && it.fileName == paused.fileName && it.downloadedBytes == paused.downloadedBytes &&
                             it.totalBytes == paused.totalBytes && latest.runtime[taskId]?.hlsFragments == transfer.hlsFragments
                     } == true && manager.activeNotifications.any { it.tag == taskId && it.id == TASK_PROGRESS_ID &&
