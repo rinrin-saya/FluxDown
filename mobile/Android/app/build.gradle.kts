@@ -21,7 +21,8 @@ object I18nLocales {
 
     fun localeFilter(code: String): String {
         require(code.equals(ONLY_LOCALE, ignoreCase = true)) { "unsupported locale: $code" }
-        return ONLY_LOCALE
+        // localeFilters consumes Android resource qualifiers; BCP-47 zh-CN is b+zh+CN here.
+        return "b+zh+CN"
     }
 
     fun locales(dir: File): List<String> =
