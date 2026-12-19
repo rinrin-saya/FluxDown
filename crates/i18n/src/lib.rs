@@ -209,7 +209,10 @@ impl I18nCatalog {
 
     /// `locale` 能解析到专门的语言表（简体中文语言表）。
     fn has_translation(&self, locale: &str) -> bool {
-        normalize_locale(locale).starts_with("zh")
+        {
+            let locale = normalize_locale(locale);
+            locale == "zh" || locale.starts_with("zh-")
+        }
     }
 
     /// 把系统或用户 locale 解析为实际可用代码。只比对 locale 代码，不解析语言表。
@@ -319,34 +322,16 @@ impl Translator {
 
 /// 系统界面语言：取操作系统的首选语言列表（macOS / iOS 的「语言与地区」、Windows 的显示语言；
 /// Linux 等其他 Unix 按 gettext 惯例读 `LANGUAGE` → `LC_ALL` → `LC_MESSAGES` → `LANG`），
-/// 选第一个有译文的语言，首选语言不支持时继续看下一个，都不支持取第一项，
-/// 列表为空为简体中文。macOS / Windows 不读 `LANG` 等变量：终端、IDE 常注入 `en_US.UTF-8`，与系统界面
+/// 统一返回简体中文；系统候选列表仅用于兼容平台读取接口。macOS / Windows 不读 `LANG` 等变量：终端、IDE 常注入 `en_US.UTF-8`，与系统界面
 /// 语言无关，原生应用也都忽略它们。偏好 `general.locale` 为 `system` 时使用，桌面、设置页与
 /// agent 托盘共用同一推导，保证文案同语言。
 #[must_use]
 pub fn system_locale() -> String {
-    resolve_system_locale(sys_locale::get_locales(), |locale| {
-        // 嵌入目录登记失败时 `I18nCatalog::load_embedded` 会在启动时报错；这里只影响候选筛选。
-        EMBEDDED_CATALOG
-            .as_ref()
-            .map_or(true, |catalog| catalog.has_translation(locale))
-    })
+    resolve_system_locale(sys_locale::get_locales())
 }
 
-fn resolve_system_locale(
-    preferred: impl IntoIterator<Item = String>,
-    supported: impl Fn(&str) -> bool,
-) -> String {
-    let candidates: Vec<String> = preferred
-        .into_iter()
-        .filter_map(|value| clean_locale(&value))
-        .collect();
-    candidates
-        .iter()
-        .find(|locale| supported(locale))
-        .or_else(|| candidates.first())
-        .cloned()
-        .unwrap_or_else(|| FALLBACK_LOCALE.to_owned())
+fn resolve_system_locale(_preferred: impl IntoIterator<Item = String>) -> String {
+    FALLBACK_LOCALE.to_owned()
 }
 
 fn clean_locale(raw: &str) -> Option<String> {
@@ -374,10 +359,9 @@ mod tests {
 
     #[test]
     fn system_locale_defaults_to_simplified_chinese() {
-        let any = |_: &str| true;
-        assert_eq!(resolve_system_locale(owned(&["C", "zh-CN"]), any), "zh-CN");
-        assert_eq!(resolve_system_locale(owned(&["POSIX"]), any), "zh-cn");
-        assert_eq!(resolve_system_locale(Vec::new(), any), "zh-cn");
+        assert_eq!(resolve_system_locale(owned(&["C", "zh-CN"])), "zh-cn");
+        assert_eq!(resolve_system_locale(owned(&["POSIX"])), "zh-cn");
+        assert_eq!(resolve_system_locale(Vec::new()), "zh-cn");
     }
 
     #[test]
