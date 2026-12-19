@@ -104,13 +104,13 @@ internal object XiaomiDownloadNotification {
     fun snapshot(context: Context): DownloadNotificationSnapshot {
         val preferred = DeviceSettings.of(context).notificationStyleChoice
         val islandAvailable = supportsIsland(context)
-        val methodReady = methodReady(context)
+        val methodAvailable = methodReady(context)
         val liveActivityAvailable = supportsLiveActivity(context)
         val style = downloadNotificationStyle(
-            preferred, islandAvailable, methodReady, liveActivityAvailable,
+            preferred, islandAvailable, methodAvailable, liveActivityAvailable,
         )
         return DownloadNotificationSnapshot(
-            preferred, style, islandAvailable, methodReady, liveActivityAvailable,
+            preferred, style, islandAvailable, methodAvailable, liveActivityAvailable,
         )
     }
 
